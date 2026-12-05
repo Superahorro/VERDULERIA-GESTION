@@ -94,14 +94,19 @@
             <path d="M58 76 C68 58 80 40 94 24" stroke="#F5F8EE" stroke-width="3" stroke-linecap="round"/>
           </svg>
         </div>
-        <div class="leading-tight">
-          <div class="flex items-baseline gap-1.5 flex-wrap">
-            <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900">VERDULERIA LO REAL</h1>
-          </div>
-          <div class="flex items-center gap-2">
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight truncate">
+            VERDULERIA <span class="text-loreal-600">LO REAL</span>
+          </h1>
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="font-script text-base sm:text-lg font-bold text-loreal-600 leading-none">frescura de verdad</span>
             <span class="text-slate-300 text-xs">•</span>
             <p class="text-[11px] sm:text-xs text-slate-500 truncate max-w-[140px] sm:max-w-none" id="fechaActualLabel">Pedidos y Precios</p>
+            <!-- Indicador de sincronización en vivo -->
+            <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+              <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span id="syncStatusText">Iniciando...</span>
+            </span>
           </div>
         </div>
       </div>
@@ -367,6 +372,23 @@
     <!-- VISTA 4: EXCEL, GITHUB, RESPALDO Y PRODUCTORES          -->
     <!-- ======================================================= -->
     <section id="view-config" class="hidden space-y-4">
+      <!-- Estado de Sincronización en Vivo (Celular <-> Compu) -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">Sincronización en Vivo (Celular ↔ Compu)</h2>
+          </div>
+          <p id="syncConfigDetail" class="text-xs text-slate-500">
+            Cuando está conectada a la nube, todo lo que se carga desde el celular aparece automáticamente en la computadora en el mismo link.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="forceCloudPush()" class="px-3.5 py-2 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-xs font-semibold transition">
+            Guardar en la nube ahora
+          </button>
+        </div>
+      </div>
+
       <!-- Bloque destacado: Importación de Excel y GitHub -->
       <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -468,119 +490,147 @@
   </main>
 
   <!-- ========================================================= -->
-  <!-- MODAL: RESUMEN Y ENVÍO POR WHATSAPP                       -->
+  <!-- MODALES Y NOTIFICACIÓN TOAST                              -->
   <!-- ========================================================= -->
-  <div id="resumenModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+
+  <!-- Modal: Agregar Producto -->
+  <div id="addProductModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900">Agregar Nuevo Producto</h3>
+        <button onclick="closeModal('addProductModal')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">✕</button>
+      </div>
+      <form onsubmit="saveNewProduct(event)" class="p-5 space-y-4">
         <div>
-          <h3 class="text-lg font-bold text-slate-900">Resumen de Pedidos para WhatsApp</h3>
-          <p class="text-xs text-slate-500">Copiá el pedido individual de cada productor o el resumen general.</p>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Productor</label>
+          <select id="newProdProducer" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:border-loreal-500 focus:outline-none"></select>
         </div>
-        <button onclick="closeModal('resumenModal')" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">✕</button>
-      </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Variedad / Producto</label>
+          <input type="text" id="newProdName" list="uxbDatalist" oninput="autoFillFromUxb()" required placeholder="Ej: Tomate perita, Mango..."
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none" />
+          <datalist id="uxbDatalist"></datalist>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Contenido x Cajón</label>
+            <input type="number" id="newProdContent" step="0.1" min="0.1" value="10" inputmode="decimal" required
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm tabular-nums focus:border-loreal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Unidad</label>
+            <select id="newProdUnit" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:border-loreal-500 focus:outline-none">
+              <option value="KG">KG</option>
+              <option value="U">U</option>
+              <option value="ATADO">ATADO</option>
+            </select>
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('addProductModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-sm font-semibold transition">Guardar Producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-      <div id="resumenModalContent" class="p-5 overflow-y-auto space-y-4 flex-1">
-        <!-- Generado por JS -->
+  <!-- Modal: Resumen WhatsApp -->
+  <div id="resumenModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-slate-900">Resumen para WhatsApp</h3>
+          <p class="text-xs text-slate-500">Copiá el pedido de cada productor o el resumen completo.</p>
+        </div>
+        <button onclick="closeModal('resumenModal')" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">✕</button>
       </div>
-
-      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-        <button onclick="copyAllOrdersWhatsApp()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
-          Copiar Resumen Completo
+      <div id="resumenModalContent" class="p-5 overflow-y-auto space-y-3 flex-1"></div>
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <button onclick="copyAllOrdersWhatsApp()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold transition">
+          Copiar Resumen General
         </button>
-        <button onclick="closeModal('resumenModal')" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-medium transition">
+        <button onclick="closeModal('resumenModal')" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs sm:text-sm font-semibold transition">
           Cerrar
         </button>
       </div>
     </div>
   </div>
 
-  <!-- ========================================================= -->
-  <!-- MODAL: AGREGAR NUEVO PRODUCTO                             -->
-  <!-- ========================================================= -->
-  <div id="addProductModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h3 class="text-lg font-bold text-slate-900">Agregar Producto</h3>
-        <button onclick="closeModal('addProductModal')" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">✕</button>
+  <!-- Modal: Confirmación Genérica -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full overflow-hidden">
+      <div class="p-5 space-y-2">
+        <h3 id="confirmTitle" class="font-bold text-slate-900 text-base">Confirmar</h3>
+        <p id="confirmMessage" class="text-sm text-slate-600"></p>
       </div>
-
-      <form onsubmit="saveNewProduct(event)" class="p-5 space-y-4">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Productor</label>
-          <select id="newProdProducer" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
-            <!-- Opciones por JS -->
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Variedad / Producto</label>
-          <input type="text" id="newProdName" list="uxbDatalist" oninput="autoFillFromUxb()" required placeholder="Ej: Tomate perita, Melón..."
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
-          <datalist id="uxbDatalist"></datalist>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Contenido x Cajón</label>
-            <input type="number" id="newProdContent" step="0.1" min="0.1" value="10" required
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Unidad</label>
-            <select id="newProdUnit" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
-              <option value="KG">KG (Kilos)</option>
-              <option value="U">U (Unidades)</option>
-              <option value="ATADO">ATADO</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="pt-2 flex justify-end gap-2">
-          <button type="button" onclick="closeModal('addProductModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium">
-            Cancelar
-          </button>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
-            Guardar Producto
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ========================================================= -->
-  <!-- MODAL GENÉRICO DE CONFIRMACIÓN                            -->
-  <!-- ========================================================= -->
-  <div id="confirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
-      <h3 id="confirmTitle" class="text-lg font-bold text-slate-900">Confirmar acción</h3>
-      <p id="confirmMessage" class="text-sm text-slate-600"></p>
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeModal('confirmModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium">
-          Cancelar
-        </button>
-        <button id="confirmActionBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
-          Confirmar
-        </button>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button onclick="closeModal('confirmModal')" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-semibold transition">Cancelar</button>
+        <button id="confirmActionBtn" class="px-4 py-2 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-sm font-semibold transition">Confirmar</button>
       </div>
     </div>
   </div>
 
-  <!-- ========================================================= -->
-  <!-- NOTIFICACIÓN TOAST                                        -->
-  <!-- ========================================================= -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
-    <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2">
-      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-      <span id="toastMessage">Listo</span>
+  <!-- Notificación Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 translate-y-20 opacity-0 pointer-events-none z-50 transition-all duration-300">
+    <div class="bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 whitespace-nowrap">
+      <span id="toastMessage">Guardado</span>
     </div>
   </div>
+
+  <!-- ========================================================= -->
+  <!-- CONEXIÓN EN TIEMPO REAL (NUBE)                            -->
+  <!-- ========================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__fb = {
+      initializeApp,
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    };
+
+    if (typeof window.initCloudSync === 'function') {
+      window.initCloudSync();
+    }
+  </script>
 
   <!-- ========================================================= -->
   <!-- LÓGICA DE LA APLICACIÓN                                   -->
   <!-- ========================================================= -->
   <script>
-    const STORAGE_KEY = 'gestion_verduleria_v1';
+    // ---------------------------------------------------------
+    // 0. CONFIGURACIÓN DE SINCRONIZACIÓN EN VIVO PARA GITHUB
+    //    Conectado al proyecto Firebase: verduleria-gestion-f5b4e
+    // ---------------------------------------------------------
+    const EXTERNAL_CLOUD_CONFIG = {
+      apiKey: "AIzaSyCakZNcoYKJHvvtWyltgmospDrVX89cup4",
+      authDomain: "verduleria-gestion-f5b4e.firebaseapp.com",
+      projectId: "verduleria-gestion-f5b4e",
+      storageBucket: "verduleria-gestion-f5b4e.firebasestorage.app",
+      messagingSenderId: "330218990437",
+      appId: "1:330218990437:web:d218575765ca1163ce0f8c",
+      measurementId: "G-R2RB3L37XZ"
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'verduleria-lo-real';
+    const cloudConfig = typeof __firebase_config !== 'undefined'
+      ? JSON.parse(__firebase_config)
+      : EXTERNAL_CLOUD_CONFIG;
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let cloudDocRef = null;
+    let cloudStarted = false;
+    let syncSaveTimer = null;
+    const CLIENT_ID = 'dev_' + Math.random().toString(36).slice(2, 10);
 
     // ---------------------------------------------------------
     // 1. TABLA DE REFERENCIA UxB / KGxB POR DEFECTO (de tu Excel)
@@ -807,15 +857,16 @@
     let currentTab = 'pedidos';
 
     // ---------------------------------------------------------
-    // 3. PERSISTENCIA (localStorage)
+    // 3. PERSISTENCIA Y SINCRONIZACIÓN EN TIEMPO REAL
     // ---------------------------------------------------------
+    const STORAGE_KEY = 'verduleria_lo_real_state_v2';
+
     function loadState() {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed && Array.isArray(parsed.items)) {
-            // Retrocompatibilidad: asegurar que exista uxbReference editable
+          if (parsed && Array.isArray(parsed.items) && Array.isArray(parsed.producers)) {
             if (!Array.isArray(parsed.uxbReference) || parsed.uxbReference.length === 0) {
               parsed.uxbReference = DEFAULT_UXB_REFERENCE.map(r => ({ ...r }));
             }
@@ -823,65 +874,181 @@
           }
         }
       } catch (e) {
-        console.error('Error cargando datos:', e);
+        console.warn('No se pudo leer localStorage:', e);
       }
       return getInitialState();
     }
 
     function saveState() {
+      // Guardar copia local inmediata en el dispositivo
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
-        console.error('Error guardando datos:', e);
+        console.warn('No se pudo guardar en localStorage:', e);
+      }
+
+      // Enviar cambios a la nube con una breve pausa para no saturar al escribir
+      if (!currentUser || !cloudDocRef) return;
+      updateSyncBadge('saving', 'Guardando...');
+      clearTimeout(syncSaveTimer);
+      syncSaveTimer = setTimeout(() => {
+        pushStateToCloud();
+      }, 400);
+    }
+
+    async function pushStateToCloud() {
+      if (!currentUser || !cloudDocRef || !window.__fb) return;
+      try {
+        await window.__fb.setDoc(cloudDocRef, {
+          globalMargin: state.globalMargin,
+          rounding: state.rounding,
+          producers: state.producers,
+          items: state.items,
+          uxbReference: state.uxbReference,
+          updatedBy: CLIENT_ID,
+          updatedAt: Date.now()
+        });
+        const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        updateSyncBadge('online', `En vivo · ${hora}`);
+      } catch (err) {
+        console.error('Error guardando en la nube:', err);
+        updateSyncBadge('error', 'Error al guardar');
       }
     }
 
+    function forceCloudPush() {
+      if (!currentUser || !cloudDocRef) {
+        showToast('Falta configurar la nube en el archivo para sincronizar en GitHub');
+        return;
+      }
+      clearTimeout(syncSaveTimer);
+      pushStateToCloud();
+      showToast('Datos enviados a la nube');
+    }
+
+    function updateSyncBadge(status, label) {
+      const badge = document.getElementById('syncStatusBadge');
+      const dot = document.getElementById('syncStatusDot');
+      const text = document.getElementById('syncStatusText');
+      const detail = document.getElementById('syncConfigDetail');
+      if (!badge || !dot || !text) return;
+
+      text.textContent = label;
+      badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border';
+      dot.className = 'w-2 h-2 rounded-full';
+
+      if (status === 'online') {
+        badge.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+        dot.classList.add('bg-emerald-500', 'animate-pulse');
+        if (detail) detail.textContent = 'Conectado en tiempo real. Lo que cargue tu jefe desde el celular aparece automáticamente acá.';
+      } else if (status === 'saving' || status === 'connecting') {
+        badge.classList.add('bg-blue-50', 'text-blue-700', 'border-blue-200');
+        dot.classList.add('bg-blue-500', 'animate-pulse');
+      } else if (status === 'offline') {
+        badge.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
+        dot.classList.add('bg-amber-400');
+        if (detail) detail.textContent = 'Sin conexión a la nube configurada en este archivo (pegá EXTERNAL_CLOUD_CONFIG para activar la sincronización en GitHub).';
+      } else {
+        badge.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+        dot.classList.add('bg-red-500');
+      }
+    }
+
+    async function initCloudSync() {
+      if (cloudStarted || !window.__fb) return;
+      if (!cloudConfig || !cloudConfig.projectId) {
+        updateSyncBadge('offline', 'Sin nube');
+        return;
+      }
+
+      cloudStarted = true;
+      updateSyncBadge('connecting', 'Conectando...');
+
+      try {
+        const fb = window.__fb;
+        const app = fb.initializeApp(cloudConfig);
+        auth = fb.getAuth(app);
+        db = fb.getFirestore(app);
+
+        // Regla obligatoria: autenticar antes de escuchar o escribir datos
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await fb.signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await fb.signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          updateSyncBadge('error', 'Sin sesión');
+          return;
+        }
+
+        // Documento compartido en tiempo real entre el celular y la computadora
+        cloudDocRef = fb.doc(db, 'artifacts', appId, 'public', 'data', 'verduleria_live', 'estado_actual');
+
+        fb.onSnapshot(
+          cloudDocRef,
+          (snap) => {
+            if (snap.exists()) {
+              const remote = snap.data();
+              if (remote && Array.isArray(remote.items) && remote.updatedBy !== CLIENT_ID) {
+                if (!Array.isArray(remote.uxbReference) || remote.uxbReference.length === 0) {
+                  remote.uxbReference = DEFAULT_UXB_REFERENCE.map(r => ({ ...r }));
+                }
+                state = {
+                  globalMargin: remote.globalMargin ?? 50,
+                  rounding: remote.rounding ?? 100,
+                  producers: remote.producers || state.producers,
+                  items: remote.items,
+                  uxbReference: remote.uxbReference
+                };
+                initUIValues();
+                if (currentTab === 'pedidos') renderOrders();
+                if (currentTab === 'precios') renderPriceList();
+                if (currentTab === 'uxb') renderUxbTable();
+                if (currentTab === 'config') renderProducersConfig();
+
+                const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                updateSyncBadge('online', `En vivo · ${hora}`);
+                showToast('Actualizado en vivo desde otro dispositivo');
+              } else {
+                const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+                updateSyncBadge('online', `En vivo · ${hora}`);
+              }
+            } else {
+              // Si todavía no hay datos en la nube, subir la base inicial
+              pushStateToCloud();
+              updateSyncBadge('online', 'En vivo');
+            }
+          },
+          (err) => {
+            console.error('Error en sincronización en vivo:', err);
+            updateSyncBadge('error', 'Error de nube');
+          }
+        );
+      } catch (err) {
+        console.error('Error al iniciar sincronización:', err);
+        updateSyncBadge('error', 'Error conexión');
+      }
+    }
+    window.initCloudSync = initCloudSync;
+
     // ---------------------------------------------------------
-    // 4. CÁLCULOS Y FORMATO
-    // ---------------------------------------------------------
-    function calcUnitCost(item) {
-      const price = parseFloat(item.boxPrice);
-      const content = parseFloat(item.content);
-      if (!price || !content || content <= 0) return 0;
-      return price / content;
-    }
-
-    function calcSalePrice(item) {
-      const cost = calcUnitCost(item);
-      if (cost <= 0) return 0;
-      const margin = parseFloat(item.margin);
-      const safeMargin = isNaN(margin) ? state.globalMargin : margin;
-      const rawSale = cost * (1 + safeMargin / 100);
-      const roundTo = parseInt(state.rounding, 10) || 1;
-      if (roundTo <= 1) return Math.round(rawSale);
-      return Math.ceil(rawSale / roundTo) * roundTo;
-    }
-
-    function formatMoney(num) {
-      if (!num || isNaN(num)) return '$0';
-      return '$' + Math.round(num).toLocaleString('es-AR');
-    }
-
-    function getUnitLabel(unit) {
-      if (unit === 'KG') return 'kg';
-      if (unit === 'U') return 'u';
-      return 'atado';
-    }
-
-    // ---------------------------------------------------------
-    // 5. NAVEGACIÓN Y RENDERIZADO PRINCIPAL
+    // 4. NAVEGACIÓN POR PESTAÑAS Y CÁLCULOS DE COSTOS / VENTAS
     // ---------------------------------------------------------
     function switchTab(tab) {
       currentTab = tab;
       ['pedidos', 'precios', 'uxb', 'config'].forEach(t => {
-        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        const view = document.getElementById('view-' + t);
         const btn = document.getElementById('tab-' + t);
-        if (t === tab) {
-          btn.classList.add('border-loreal-600', 'text-loreal-700', 'font-semibold');
-          btn.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
-        } else {
-          btn.classList.remove('border-loreal-600', 'text-loreal-700', 'font-semibold');
-          btn.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+        if (view) view.classList.toggle('hidden', t !== tab);
+        if (btn) {
+          if (t === tab) {
+            btn.className = 'tab-btn px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-loreal-600 text-loreal-700 whitespace-nowrap transition';
+          } else {
+            btn.className = 'tab-btn px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 whitespace-nowrap transition';
+          }
         }
       });
 
@@ -891,6 +1058,35 @@
       if (tab === 'config') renderProducersConfig();
     }
 
+    function calcUnitCost(item) {
+      const boxPrice = parseFloat(item.boxPrice) || 0;
+      const content = parseFloat(item.content) || 0;
+      if (boxPrice <= 0 || content <= 0) return 0;
+      return boxPrice / content;
+    }
+
+    function calcSalePrice(item) {
+      const cost = calcUnitCost(item);
+      if (cost <= 0) return 0;
+      const margin = parseFloat(item.margin);
+      const effectiveMargin = isNaN(margin) ? state.globalMargin : margin;
+      const rawSale = cost * (1 + effectiveMargin / 100);
+      const step = state.rounding || 1;
+      return step > 1 ? Math.ceil(rawSale / step) * step : Math.round(rawSale);
+    }
+
+    function formatMoney(val) {
+      const num = Math.round(parseFloat(val) || 0);
+      return '$' + num.toLocaleString('es-AR');
+    }
+
+    function getUnitLabel(unit) {
+      if (unit === 'KG') return 'kg';
+      if (unit === 'U') return 'u';
+      if (unit === 'ATADO') return 'at';
+      return String(unit || '').toLowerCase();
+    }
+
     function updateKPIs() {
       let totalCajones = 0;
       let totalCompra = 0;
@@ -898,65 +1094,67 @@
 
       state.items.forEach(item => {
         const qty = parseFloat(item.qty) || 0;
+        const boxPrice = parseFloat(item.boxPrice) || 0;
         if (qty > 0) {
           totalCajones += qty;
+          totalCompra += qty * boxPrice;
           activeProducers.add(item.producer);
-          const price = parseFloat(item.boxPrice) || 0;
-          totalCompra += qty * price;
         }
       });
 
-      document.getElementById('kpiCajones').textContent = totalCajones;
-      document.getElementById('kpiProductoresActivos').textContent = `${activeProducers.size} prod.`;
-      document.getElementById('kpiTotalCompra').textContent = formatMoney(totalCompra);
+      const kpiCaj = document.getElementById('kpiCajones');
+      const kpiProd = document.getElementById('kpiProductoresActivos');
+      const kpiComp = document.getElementById('kpiTotalCompra');
+      const badgeBtn = document.getElementById('badgeResumenBtn');
 
-      const badge = document.getElementById('badgeResumenBtn');
-      if (totalCajones > 0) {
-        badge.textContent = totalCajones;
-        badge.classList.remove('hidden');
-      } else {
-        badge.classList.add('hidden');
+      if (kpiCaj) kpiCaj.textContent = Number.isInteger(totalCajones) ? totalCajones : totalCajones.toFixed(1);
+      if (kpiProd) kpiProd.textContent = `${activeProducers.size} prod.`;
+      if (kpiComp) kpiComp.textContent = formatMoney(totalCompra);
+
+      if (badgeBtn) {
+        if (totalCajones > 0) {
+          badgeBtn.textContent = Number.isInteger(totalCajones) ? totalCajones : totalCajones.toFixed(1);
+          badgeBtn.classList.remove('hidden');
+        } else {
+          badgeBtn.classList.add('hidden');
+        }
       }
     }
 
+    // ---------------------------------------------------------
+    // 5. RENDER DE PRODUCTORES Y PEDIDOS
+    // ---------------------------------------------------------
     function renderProducerPills() {
       const container = document.getElementById('producerPills');
-      const countsByProducer = {};
-      state.items.forEach(item => {
-        const q = parseFloat(item.qty) || 0;
+      if (!container) return;
+
+      const countsByProd = {};
+      let totalOrderedAll = 0;
+      state.items.forEach(i => {
+        const q = parseFloat(i.qty) || 0;
         if (q > 0) {
-          countsByProducer[item.producer] = (countsByProducer[item.producer] || 0) + q;
+          countsByProd[i.producer] = (countsByProd[i.producer] || 0) + q;
+          totalOrderedAll += q;
         }
       });
 
-      const totalOrdered = Object.values(countsByProducer).reduce((a, b) => a + b, 0);
-
+      const allSelected = selectedProducer === 'TODOS';
       let html = `
         <button onclick="selectProducer('TODOS')"
-          class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
-            selectedProducer === 'TODOS'
-              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-          }">
-          <span>Todos (${state.items.length})</span>
-          ${totalOrdered > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] ${selectedProducer === 'TODOS' ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}">${totalOrdered}</span>` : ''}
+          class="shrink-0 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 ${allSelected ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+          <span>Todos</span>
+          ${totalOrderedAll > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[11px] ${allSelected ? 'bg-loreal-500 text-white' : 'bg-loreal-100 text-loreal-700'}">${totalOrderedAll}</span>` : ''}
         </button>
       `;
 
       state.producers.forEach(prod => {
-        const count = countsByProducer[prod] || 0;
-        const isActive = selectedProducer === prod;
+        const isSel = selectedProducer === prod;
+        const cnt = countsByProd[prod] || 0;
         html += `
           <button onclick="selectProducer('${escapeQuotes(prod)}')"
-            class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
-              isActive
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                : count > 0
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-            }">
+            class="shrink-0 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 ${isSel ? 'bg-loreal-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
             <span>${escapeHTML(prod)}</span>
-            ${count > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] ${isActive ? 'bg-emerald-800 text-white' : 'bg-emerald-600 text-white'}">${count}</span>` : ''}
+            ${cnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[11px] ${isSel ? 'bg-white text-loreal-700' : 'bg-loreal-600 text-white'}">${cnt}</span>` : ''}
           </button>
         `;
       });
@@ -1116,7 +1314,7 @@
         const unitLbl = getUnitLabel(item.unit);
 
         return `
-          <div id="mob-${item.id}" class="p-3.5 sm:p-4 space-y-3 ${hasOrder ? 'bg-loreal-50/70' : 'bg-white'}">
+          <div id="mob-${item.id}" class="p-3.5 sm:p-4 space-y-3 transition-all ${hasOrder ? 'bg-loreal-50/70' : 'bg-white'}">
             <!-- Cabecera tarjeta -->
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
@@ -1132,9 +1330,12 @@
               <!-- Control de cantidad táctil amplio -->
               <div class="flex items-center gap-1.5 shrink-0">
                 <button onclick="stepQty('${item.id}', -1)" class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 font-bold text-xl flex items-center justify-center">−</button>
-                <input type="number" inputmode="decimal" min="0" step="0.5" value="${qty || ''}" placeholder="0"
+                <input type="number" inputmode="decimal" enterkeyhint="done" min="0" step="0.5" value="${qty || ''}" placeholder="0"
+                  onfocus="onMobileInputFocus(this, '${item.id}')"
+                  onblur="onMobileInputBlur('${item.id}')"
+                  onkeydown="handleMobileEnter(event, '${item.id}')"
                   oninput="updateItemField('${item.id}', 'qty', this.value)"
-                  class="w-14 h-10 text-center rounded-xl border ${hasOrder ? 'border-loreal-500 bg-white font-bold text-loreal-700' : 'border-slate-300 bg-white'} text-base tabular-nums focus:outline-none" />
+                  class="w-14 h-10 text-center rounded-xl border ${hasOrder ? 'border-loreal-500 bg-white font-bold text-loreal-700' : 'border-slate-300 bg-white'} text-base tabular-nums focus:border-loreal-600 focus:ring-2 focus:ring-loreal-200 focus:outline-none" />
                 <button onclick="stepQty('${item.id}', 1)" class="w-10 h-10 rounded-xl bg-loreal-600 active:bg-loreal-700 text-white font-bold text-xl flex items-center justify-center">+</button>
               </div>
             </div>
@@ -1144,9 +1345,12 @@
               <div>
                 <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Contenido</label>
                 <div class="flex items-center gap-1">
-                  <input type="number" inputmode="decimal" min="0.1" step="0.5" value="${item.content}"
+                  <input type="number" inputmode="decimal" enterkeyhint="done" min="0.1" step="0.5" value="${item.content}"
+                    onfocus="onMobileInputFocus(this, '${item.id}')"
+                    onblur="onMobileInputBlur('${item.id}')"
+                    onkeydown="handleMobileEnter(event, '${item.id}')"
                     oninput="updateItemField('${item.id}', 'content', this.value)"
-                    class="w-full px-2 py-2 rounded-lg border border-slate-200 text-sm tabular-nums bg-white" />
+                    class="w-full px-2 py-2 rounded-lg border border-slate-200 text-sm tabular-nums bg-white focus:border-loreal-600 focus:outline-none" />
                   <select onchange="updateItemField('${item.id}', 'unit', this.value)" class="px-1 py-2 rounded-lg border border-slate-200 text-xs font-semibold bg-slate-50">
                     <option value="KG" ${item.unit === 'KG' ? 'selected' : ''}>KG</option>
                     <option value="U" ${item.unit === 'U' ? 'selected' : ''}>U</option>
@@ -1157,17 +1361,32 @@
 
               <div>
                 <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Precio Cajón</label>
-                <input type="number" inputmode="numeric" min="0" step="100" value="${item.boxPrice}" placeholder="$0"
+                <input type="number" inputmode="numeric" enterkeyhint="done" min="0" step="100" value="${item.boxPrice}" placeholder="$0"
+                  onfocus="onMobileInputFocus(this, '${item.id}')"
+                  onblur="onMobileInputBlur('${item.id}')"
+                  onkeydown="handleMobileEnter(event, '${item.id}')"
                   oninput="updateItemField('${item.id}', 'boxPrice', this.value)"
-                  class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-medium tabular-nums bg-white" />
+                  class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold tabular-nums bg-white focus:border-loreal-600 focus:ring-2 focus:ring-loreal-200 focus:outline-none" />
               </div>
 
               <div>
                 <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Margen %</label>
-                <input type="number" inputmode="numeric" min="0" max="500" step="5" value="${item.margin}"
+                <input type="number" inputmode="numeric" enterkeyhint="done" min="0" max="500" step="5" value="${item.margin}"
+                  onfocus="onMobileInputFocus(this, '${item.id}')"
+                  onblur="onMobileInputBlur('${item.id}')"
+                  onkeydown="handleMobileEnter(event, '${item.id}')"
                   oninput="updateItemField('${item.id}', 'margin', this.value)"
-                  class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium tabular-nums" />
+                  class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-sm font-medium tabular-nums focus:border-loreal-600 focus:outline-none" />
               </div>
+            </div>
+
+            <!-- Botón táctil grande de confirmación (aparece al tocar cualquier campo) -->
+            <div id="mob-confirm-${item.id}" class="hidden pt-0.5">
+              <button type="button" onmousedown="event.preventDefault()" onclick="confirmMobileCard('${item.id}')"
+                class="w-full py-2.5 px-4 rounded-xl bg-loreal-600 active:bg-loreal-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                <span>Confirmar y cerrar teclado</span>
+              </button>
             </div>
 
             <!-- Resultados calculados -->
@@ -1193,6 +1412,65 @@
     // ---------------------------------------------------------
     // 6. ACTUALIZACIÓN EN VIVO DE CANTIDADES, PRECIOS Y MARGEN
     // ---------------------------------------------------------
+    function onMobileInputFocus(inputEl, id) {
+      // Seleccionar el contenido para reemplazar rápido sin tener que borrar dígito por dígito
+      setTimeout(() => {
+        try { inputEl.select(); } catch (e) {}
+      }, 10);
+
+      // Ocultar otras barras de confirmación abiertas
+      document.querySelectorAll('[id^="mob-confirm-"]').forEach(el => {
+        if (el.id !== 'mob-confirm-' + id) el.classList.add('hidden');
+      });
+      document.querySelectorAll('[id^="mob-item_"]').forEach(el => {
+        if (el.id !== 'mob-' + id) el.classList.remove('ring-2', 'ring-inset', 'ring-loreal-500');
+      });
+
+      const confirmBar = document.getElementById('mob-confirm-' + id);
+      if (confirmBar) confirmBar.classList.remove('hidden');
+
+      const card = document.getElementById('mob-' + id);
+      if (card) card.classList.add('ring-2', 'ring-inset', 'ring-loreal-500');
+    }
+
+    function onMobileInputBlur(id) {
+      // Pequeña pausa para permitir pasar de un campo a otro dentro de la misma tarjeta sin parpadeo
+      setTimeout(() => {
+        const card = document.getElementById('mob-' + id);
+        if (!card) return;
+        if (!card.contains(document.activeElement)) {
+          const confirmBar = document.getElementById('mob-confirm-' + id);
+          if (confirmBar) confirmBar.classList.add('hidden');
+          card.classList.remove('ring-2', 'ring-inset', 'ring-loreal-500');
+        }
+      }, 150);
+    }
+
+    function handleMobileEnter(e, id) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmMobileCard(id);
+      }
+    }
+
+    function confirmMobileCard(id) {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      const confirmBar = document.getElementById('mob-confirm-' + id);
+      if (confirmBar) confirmBar.classList.add('hidden');
+
+      const card = document.getElementById('mob-' + id);
+      if (card) card.classList.remove('ring-2', 'ring-inset', 'ring-loreal-500');
+
+      const item = state.items.find(i => i.id === id);
+      if (item) {
+        saveState();
+        renderOrders();
+        showToast(`✓ ${item.variety} guardado`);
+      }
+    }
+
     function stepQty(id, delta) {
       const item = state.items.find(i => i.id === id);
       if (!item) return;
@@ -2041,6 +2319,7 @@
       initUIValues();
       renderOrders();
       renderUxbTable();
+      initCloudSync();
     };
   </script>
 </body>
