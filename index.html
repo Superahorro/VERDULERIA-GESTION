@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERDULERIA LO REAL — Pedidos, Costos y Precios</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter y Caveat (para el eslogan del logo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- SheetJS para leer y exportar archivos Excel (.xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            script: ['Caveat', 'cursive'],
+          },
+          colors: {
+            loreal: {
+              50: '#f5f8ee',
+              100: '#e8f0d8',
+              200: '#d2e2b5',
+              500: '#87a94b',
+              600: '#72923b',
+              700: '#59732e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Ocultar flechas nativas de inputs numéricos para diseño limpio */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    /* Scrollbar sutil para barra de productores */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ========================================================= -->
+  <!-- ENCABEZADO PRINCIPAL CON FRUTITAS Y LOGO LO REAL          -->
+  <!-- ========================================================= -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <!-- Tira decorativa de frutitas -->
+    <div class="bg-gradient-to-r from-loreal-50 via-emerald-50 to-amber-50 border-b border-loreal-200/60 py-1 px-2 overflow-hidden">
+      <div class="max-w-7xl mx-auto flex items-center justify-center gap-3 sm:gap-5 text-sm sm:text-base select-none whitespace-nowrap opacity-90" aria-hidden="true">
+        <span>🍎</span><span>🍐</span><span>🍊</span><span>🍋</span><span>🍌</span><span>🍉</span>
+        <span>🍇</span><span>🍓</span><span>🥑</span><span>🍅</span><span>🥕</span><span>🥦</span>
+        <span class="hidden sm:inline">🥬</span><span class="hidden sm:inline">🌽</span><span class="hidden md:inline">🍆</span><span class="hidden md:inline">🍒</span><span class="hidden lg:inline">🍍</span><span class="hidden lg:inline">🥝</span>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Marca y Logo SVG fiel a LO REAL -->
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-loreal-50 border border-loreal-200/80 flex items-center justify-center shadow-xs shrink-0 p-1.5">
+          <!-- Vector de las dos hojas del logo LO REAL -->
+          <svg viewBox="0 0 120 110" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Lo Real">
+            <!-- Hoja izquierda -->
+            <path d="M46 82 C18 76 6 52 8 28 C28 30 46 44 50 68 C40 56 30 47 20 40 C30 52 40 64 46 82 Z" fill="#87A94B"/>
+            <!-- Tallo y hoja derecha grande con muesca -->
+            <path d="M52 102 C51 90 52 78 55 68 C50 42 66 16 108 6 C105 16 102 22 97 27 L104 28 C96 58 78 78 58 84 C57 90 57 96 58 102 L52 102 Z" fill="#87A94B"/>
+            <!-- Nervadura blanca sutil en hoja derecha -->
+            <path d="M58 76 C68 58 80 40 94 24" stroke="#F5F8EE" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-baseline gap-1.5 flex-wrap">
+            <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900">VERDULERIA LO REAL</h1>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="font-script text-base sm:text-lg font-bold text-loreal-600 leading-none">frescura de verdad</span>
+            <span class="text-slate-300 text-xs">•</span>
+            <p class="text-[11px] sm:text-xs text-slate-500 truncate max-w-[140px] sm:max-w-none" id="fechaActualLabel">Pedidos y Precios</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Acciones rápidas (optimizadas para celular) -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button onclick="openAddProductModal()" title="Nuevo Producto" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span class="hidden sm:inline">Producto</span>
+        </button>
+
+        <button onclick="openResumenModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold bg-loreal-600 hover:bg-loreal-700 active:scale-[0.98] text-white shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+          <span>WhatsApp</span>
+          <span id="badgeResumenBtn" class="ml-0.5 px-1.5 py-0.5 text-xs rounded-full bg-loreal-700 text-white hidden">0</span>
+        </button>
+
+        <button onclick="exportToExcel()" title="Exportar a Excel" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span class="hidden sm:inline">Excel</span>
+        </button>
+
+        <button onclick="openConfirmClearModal()" title="Limpiar cantidades del día" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sm font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span class="hidden md:inline">Nuevo Día</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegación por pestañas -->
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 flex items-center gap-1 border-t border-slate-100 overflow-x-auto no-scrollbar">
+      <button onclick="switchTab('pedidos')" id="tab-pedidos" class="tab-btn px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-loreal-600 text-loreal-700 whitespace-nowrap transition">
+        1. Pedidos
+      </button>
+      <button onclick="switchTab('precios')" id="tab-precios" class="tab-btn px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 whitespace-nowrap transition">
+        2. Lista Precios
+      </button>
+      <button onclick="switchTab('uxb')" id="tab-uxb" class="tab-btn px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 whitespace-nowrap transition">
+        3. Pesos UxB / KGxB
+      </button>
+      <button onclick="switchTab('config')" id="tab-config" class="tab-btn px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 whitespace-nowrap transition">
+        4. Excel, GitHub y Datos
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================================= -->
+  <!-- CONTENIDO PRINCIPAL                                       -->
+  <!-- ========================================================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- BARRA DE INDICADORES (KPIs) Y CONFIGURACIÓN GLOBAL DE PRECIOS -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Cajones Pedidos</p>
+        <div class="mt-1 flex items-baseline justify-between">
+          <span id="kpiCajones" class="text-2xl font-extrabold text-slate-900 tabular-nums">0</span>
+          <span id="kpiProductoresActivos" class="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">0 prod.</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Total Compra Est.</p>
+        <div class="mt-1 flex items-baseline justify-between">
+          <span id="kpiTotalCompra" class="text-2xl font-extrabold text-slate-900 tabular-nums">$0</span>
+        </div>
+      </div>
+
+      <!-- Control de Margen Global -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <label for="globalMarginInput" class="text-xs font-medium text-slate-500 uppercase tracking-wide">Ganancia Base</label>
+          <button onclick="applyGlobalMarginToAll()" class="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 underline">Aplicar a todos</button>
+        </div>
+        <div class="mt-1.5 flex items-center gap-2">
+          <div class="relative flex-1">
+            <input type="number" id="globalMarginInput" value="50" min="0" max="500" step="5"
+              onchange="updateGlobalSettings()"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 pr-7 text-base font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none tabular-nums" />
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Control de Redondeo -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <label for="roundingSelect" class="text-xs font-medium text-slate-500 uppercase tracking-wide">Redondeo Venta</label>
+        <div class="mt-1.5">
+          <select id="roundingSelect" onchange="updateGlobalSettings()"
+            class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-semibold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none">
+            <option value="1">Exacto (sin redondeo)</option>
+            <option value="10">Múltiplo de $10</option>
+            <option value="50">Múltiplo de $50</option>
+            <option value="100" selected>Múltiplo de $100</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- VISTA 1: PEDIDOS POR PRODUCTOR                          -->
+    <!-- ======================================================= -->
+    <section id="view-pedidos" class="space-y-4">
+      <!-- Filtros y barra de productores -->
+      <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm space-y-3">
+        <!-- Píldoras de productores -->
+        <div id="producerPills" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <!-- Generado por JS -->
+        </div>
+
+        <!-- Buscador y opciones rápidas -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input type="text" id="searchInput" oninput="renderOrders()" placeholder="Buscar variedad o productor..."
+              class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none" />
+          </div>
+
+          <div class="flex items-center justify-between sm:justify-end gap-3">
+            <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="onlyOrderedCheck" onchange="renderOrders()" class="w-4 h-4 rounded border-slate-300 text-loreal-600 focus:ring-loreal-500" />
+              <span>Solo pedidos (&gt;0)</span>
+            </label>
+
+            <button id="copyCurrentProducerBtn" onclick="copyCurrentProducerWhatsApp()" class="hidden px-3 py-1.5 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-xs font-semibold transition">
+              Copiar pedido
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla Desktop -->
+      <div class="hidden lg:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th class="py-3 px-4">Variedad / Productor</th>
+                <th class="py-3 px-3 text-center w-36">Cant. Cajones</th>
+                <th class="py-3 px-3 text-center w-40">Contenido x Cajón</th>
+                <th class="py-3 px-3 text-right w-36">Precio Cajón</th>
+                <th class="py-3 px-3 text-right w-28">Costo Kg/U</th>
+                <th class="py-3 px-3 text-center w-24">Margen</th>
+                <th class="py-3 px-3 text-right w-32 bg-emerald-50/50 text-emerald-800">Precio Venta</th>
+                <th class="py-3 px-3 text-right w-28">Subtotal</th>
+                <th class="py-3 px-2 w-10"></th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Generado por JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tarjetas Móvil / Tablet -->
+      <div id="ordersMobileList" class="lg:hidden divide-y divide-slate-200 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Generado por JS -->
+      </div>
+
+      <!-- Estado vacío -->
+      <div id="emptyOrdersState" class="hidden bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <p class="text-sm font-medium text-slate-600">No hay productos que coincidan con el filtro actual.</p>
+        <button onclick="resetFilters()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+          Limpiar filtros
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- VISTA 2: LISTA DE PRECIOS PARA EL LOCAL                 -->
+    <!-- ======================================================= -->
+    <section id="view-precios" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Lista de Precios al Público</h2>
+          <p class="text-xs text-slate-500">Muestra automáticamente los productos a los que les cargaste precio de cajón.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="text" id="searchPriceInput" oninput="renderPriceList()" placeholder="Buscar producto..."
+            class="flex-1 sm:w-52 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none" />
+          <button onclick="copyPriceListWhatsApp()" class="px-3.5 py-2 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition">
+            Copiar Lista
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th class="py-3 px-4">Producto</th>
+                <th class="py-3 px-3 text-right">Precio Cajón</th>
+                <th class="py-3 px-3 text-right">Costo Unit.</th>
+                <th class="py-3 px-3 text-center">Margen</th>
+                <th class="py-3 px-4 text-right bg-emerald-50/60 text-emerald-800">Precio Venta</th>
+              </tr>
+            </thead>
+            <tbody id="priceListBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Generado por JS -->
+            </tbody>
+          </table>
+        </div>
+        <div id="emptyPricesState" class="hidden p-8 text-center text-sm text-slate-500">
+          Todavía no cargaste precios de cajón en la pestaña de Pedidos.
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- VISTA 3: REFERENCIA UxB / KGxB (EDITABLE)               -->
+    <!-- ======================================================= -->
+    <section id="view-uxb" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Tabla de Referencia UxB / KGxB (Editable)</h2>
+            <p class="text-xs text-slate-500">Actualizá los pesos o unidades de referencia cuando cambien los cajones, o agregá productos nuevos.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="text" id="searchUxbInput" oninput="renderUxbTable()" placeholder="Buscar en tabla UxB..."
+              class="flex-1 sm:w-56 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Formulario rápido para agregar nueva referencia UxB -->
+        <form onsubmit="addUxbItem(event)" class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Nuevo Producto de Referencia</label>
+            <input type="text" id="newUxbDesc" required placeholder="Ej: SANDIA, MELON ROCIO, HIGO..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none uppercase" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 sm:col-span-4">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Peso / Cant.</label>
+              <input type="number" id="newUxbContent" step="0.1" min="0.1" value="10" inputmode="decimal" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Unidad</label>
+              <select id="newUxbUnit" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:border-loreal-500 focus:outline-none">
+                <option value="KG">KG</option>
+                <option value="U">U</option>
+                <option value="ATADO">ATADO</option>
+              </select>
+            </div>
+          </div>
+          <div class="sm:col-span-3">
+            <button type="submit" class="w-full px-4 py-2 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-sm font-semibold transition">
+              + Agregar Peso
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div id="uxbGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <!-- Generado por JS -->
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- VISTA 4: EXCEL, GITHUB, RESPALDO Y PRODUCTORES          -->
+    <!-- ======================================================= -->
+    <section id="view-config" class="hidden space-y-4">
+      <!-- Bloque destacado: Importación de Excel y GitHub -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Actualizar desde Excel (.xlsx) o GitHub</h2>
+            <p class="text-xs text-slate-500">Subí tus planillas actualizadas para renovar productos o pesos UxB sin tocar código, o sincronizá los archivos subidos a tu repositorio de GitHub.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <!-- Importar Excel de Productores / Pedidos -->
+          <label class="flex flex-col justify-between p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-loreal-50 hover:border-loreal-500 cursor-pointer transition">
+            <div>
+              <span class="inline-block text-xs font-bold text-loreal-700 uppercase tracking-wide">Opción 1</span>
+              <h3 class="font-bold text-slate-900 text-sm mt-0.5">Importar Excel de Pedidos</h3>
+              <p class="text-xs text-slate-500 mt-1">Lee tus hojas con columnas <em>Productor</em> y <em>Variedad</em> para agregar nuevos productos y productores.</p>
+            </div>
+            <span class="mt-3 inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700">
+              Seleccionar .xlsx
+            </span>
+            <input type="file" accept=".xlsx,.xls" onchange="importOrdersExcel(event)" class="hidden" />
+          </label>
+
+          <!-- Importar Excel de UxB / KGxB -->
+          <label class="flex flex-col justify-between p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-blue-50 hover:border-blue-400 cursor-pointer transition">
+            <div>
+              <span class="inline-block text-xs font-bold text-blue-700 uppercase tracking-wide">Opción 2</span>
+              <h3 class="font-bold text-slate-900 text-sm mt-0.5">Importar Excel UxB / KGxB</h3>
+              <p class="text-xs text-slate-500 mt-1">Actualiza la tabla de referencia de kilos y unidades por cajón (ej: <em>10KG</em>, <em>12U</em>).</p>
+            </div>
+            <span class="mt-3 inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700">
+              Seleccionar .xlsx
+            </span>
+            <input type="file" accept=".xlsx,.xls" onchange="importUxbExcel(event)" class="hidden" />
+          </label>
+
+          <!-- Sincronizar desde GitHub -->
+          <div class="flex flex-col justify-between p-4 rounded-xl border border-slate-200 bg-slate-900 text-white">
+            <div>
+              <span class="inline-block text-xs font-bold text-emerald-400 uppercase tracking-wide">GitHub Pages</span>
+              <h3 class="font-bold text-sm mt-0.5">Cargar actualización desde GitHub</h3>
+              <p class="text-xs text-slate-300 mt-1">Si subiste <code>respaldo_verduleria.json</code> a la misma carpeta de tu repo en GitHub, tocá acá para traer los datos al celular.</p>
+            </div>
+            <button onclick="syncFromGitHub()" class="mt-3 w-full px-3 py-2 rounded-lg bg-loreal-500 hover:bg-loreal-600 text-white text-xs font-bold transition">
+              Sincronizar desde GitHub
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Gestión de Productores -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Productores Cargados</h2>
+            <p class="text-xs text-slate-500">Agregá nuevos productores para asignarles mercadería.</p>
+          </div>
+
+          <div class="flex gap-2">
+            <input type="text" id="newProducerName" placeholder="Nombre del nuevo productor..."
+              class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-loreal-500 focus:outline-none" />
+            <button onclick="addProducer()" class="px-4 py-2 rounded-xl bg-loreal-600 hover:bg-loreal-700 text-white text-sm font-semibold transition">
+              Agregar
+            </button>
+          </div>
+
+          <div id="producersConfigList" class="divide-y divide-slate-100 max-h-80 overflow-y-auto border border-slate-100 rounded-xl">
+            <!-- Generado por JS -->
+          </div>
+        </div>
+
+        <!-- Respaldo de Datos -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Respaldo y Restauración</h2>
+            <p class="text-xs text-slate-500">Tus cambios se guardan en este dispositivo. Exportá el archivo <code>respaldo_verduleria.json</code> para pasárselo a tu jefe por WhatsApp o subirlo a GitHub.</p>
+          </div>
+
+          <div class="space-y-2.5">
+            <button onclick="exportBackupJSON()" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition">
+              Descargar Respaldo (respaldo_verduleria.json)
+            </button>
+
+            <label class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold cursor-pointer transition">
+              <span>Cargar Respaldo (.json)</span>
+              <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+            </label>
+
+            <hr class="my-3 border-slate-200" />
+
+            <button onclick="openFactoryResetModal()" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-sm font-semibold transition">
+              Restaurar datos originales de fábrica
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: RESUMEN Y ENVÍO POR WHATSAPP                       -->
+  <!-- ========================================================= -->
+  <div id="resumenModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Resumen de Pedidos para WhatsApp</h3>
+          <p class="text-xs text-slate-500">Copiá el pedido individual de cada productor o el resumen general.</p>
+        </div>
+        <button onclick="closeModal('resumenModal')" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+
+      <div id="resumenModalContent" class="p-5 overflow-y-auto space-y-4 flex-1">
+        <!-- Generado por JS -->
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <button onclick="copyAllOrdersWhatsApp()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+          Copiar Resumen Completo
+        </button>
+        <button onclick="closeModal('resumenModal')" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-medium transition">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: AGREGAR NUEVO PRODUCTO                             -->
+  <!-- ========================================================= -->
+  <div id="addProductModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Agregar Producto</h3>
+        <button onclick="closeModal('addProductModal')" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+
+      <form onsubmit="saveNewProduct(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Productor</label>
+          <select id="newProdProducer" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+            <!-- Opciones por JS -->
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Variedad / Producto</label>
+          <input type="text" id="newProdName" list="uxbDatalist" oninput="autoFillFromUxb()" required placeholder="Ej: Tomate perita, Melón..."
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          <datalist id="uxbDatalist"></datalist>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Contenido x Cajón</label>
+            <input type="number" id="newProdContent" step="0.1" min="0.1" value="10" required
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Unidad</label>
+            <select id="newProdUnit" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <option value="KG">KG (Kilos)</option>
+              <option value="U">U (Unidades)</option>
+              <option value="ATADO">ATADO</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('addProductModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium">
+            Cancelar
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+            Guardar Producto
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL GENÉRICO DE CONFIRMACIÓN                            -->
+  <!-- ========================================================= -->
+  <div id="confirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+      <h3 id="confirmTitle" class="text-lg font-bold text-slate-900">Confirmar acción</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('confirmModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium">
+          Cancelar
+        </button>
+        <button id="confirmActionBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- NOTIFICACIÓN TOAST                                        -->
+  <!-- ========================================================= -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">Listo</span>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- LÓGICA DE LA APLICACIÓN                                   -->
+  <!-- ========================================================= -->
+  <script>
+    const STORAGE_KEY = 'gestion_verduleria_v1';
+
+    // ---------------------------------------------------------
+    // 1. TABLA DE REFERENCIA UxB / KGxB POR DEFECTO (de tu Excel)
+    // ---------------------------------------------------------
+    const DEFAULT_UXB_REFERENCE = [
+      { desc: "ACELGA", content: 6, unit: "U" },
+      { desc: "AJO", content: 50, unit: "U" },
+      { desc: "AKUSAY", content: 10, unit: "KG" },
+      { desc: "ALBAHACA", content: 6, unit: "U" },
+      { desc: "ALCAUCILES", content: 18, unit: "U" },
+      { desc: "AMARGA", content: 12, unit: "U" },
+      { desc: "ANANA", content: 12, unit: "U" },
+      { desc: "APIO", content: 9, unit: "U" },
+      { desc: "ARANDANOS", content: 12, unit: "U" },
+      { desc: "BANANA", content: 19, unit: "KG" },
+      { desc: "BATATA", content: 11, unit: "KG" },
+      { desc: "BERENJENA COMUN", content: 11, unit: "KG" },
+      { desc: "BERENJENA RAYADA", content: 9, unit: "KG" },
+      { desc: "BROCOLI", content: 12, unit: "U" },
+      { desc: "CALABAZA", content: 13, unit: "KG" },
+      { desc: "CALAMOTE", content: 10, unit: "KG" },
+      { desc: "CEBOLLA", content: 16, unit: "KG" },
+      { desc: "CEBOLLA MORADA", content: 20, unit: "KG" },
+      { desc: "CEBOLLA VERDEO", content: 6, unit: "U" },
+      { desc: "CEREZA", content: 5, unit: "KG" },
+      { desc: "CHAMPIÑONES", content: 5, unit: "KG" },
+      { desc: "CHAUCHA AMARILLA", content: 8.5, unit: "KG" },
+      { desc: "CHAUCHA V FINA", content: 7.5, unit: "KG" },
+      { desc: "CHOCLO", content: 35, unit: "U" },
+      { desc: "CIRUELA NACIONAL", content: 9, unit: "KG" },
+      { desc: "COCO", content: 3, unit: "U" },
+      { desc: "COLIFLOR", content: 12, unit: "U" },
+      { desc: "CURCUMA", content: 1, unit: "KG" },
+      { desc: "DAMASCO", content: 9, unit: "KG" },
+      { desc: "DURAZNO", content: 10, unit: "KG" },
+      { desc: "ESPARRAGOS", content: 12, unit: "U" },
+      { desc: "ESPINACA (Atados)", content: 12, unit: "U" },
+      { desc: "ESPINACA (Kilos)", content: 6, unit: "KG" },
+      { desc: "FRUTILLA", content: 5, unit: "KG" },
+      { desc: "HINOJO", content: 6, unit: "U" },
+      { desc: "JENGIBRE", content: 1, unit: "KG" },
+      { desc: "KABUTIA", content: 18.5, unit: "KG" },
+      { desc: "KIWI", content: 10, unit: "KG" },
+      { desc: "LECHUGA", content: 9, unit: "KG" },
+      { desc: "LECHUGA MANTECOSA", content: 9, unit: "KG" },
+      { desc: "LECHUGA MORADA", content: 5, unit: "KG" },
+      { desc: "LECHUGA REPOLLADA", content: 16, unit: "KG" },
+      { desc: "LIMA", content: 5, unit: "KG" },
+      { desc: "LIMON", content: 17.5, unit: "KG" },
+      { desc: "LIMON CASCARA GRUESA", content: 18, unit: "KG" },
+      { desc: "MANDARINA", content: 18, unit: "KG" },
+      { desc: "MANGO", content: 12, unit: "U" },
+      { desc: "MANZANA ROJA", content: 19, unit: "KG" },
+      { desc: "MANZANA VERDE", content: 19, unit: "KG" },
+      { desc: "MELON (Unidades)", content: 8, unit: "U" },
+      { desc: "MELON (Kilos)", content: 12.5, unit: "KG" },
+      { desc: "MORRON AMARILLO", content: 9, unit: "KG" },
+      { desc: "MORRON ROJO", content: 9, unit: "KG" },
+      { desc: "MORRON VERDE", content: 9, unit: "KG" },
+      { desc: "NARANJA", content: 16, unit: "KG" },
+      { desc: "PALTA", content: 9.5, unit: "KG" },
+      { desc: "PAPA", content: 17, unit: "KG" },
+      { desc: "PAPA LAVADA", content: 14, unit: "KG" },
+      { desc: "PAPINES", content: 24, unit: "KG" },
+      { desc: "PELON", content: 6, unit: "KG" },
+      { desc: "PERA", content: 19, unit: "KG" },
+      { desc: "PITAYA", content: 1, unit: "KG" },
+      { desc: "POMELO", content: 16, unit: "KG" },
+      { desc: "PRINCESA", content: 13, unit: "KG" },
+      { desc: "PUERRO", content: 9, unit: "U" },
+      { desc: "RABANITO", content: 6, unit: "U" },
+      { desc: "RADICHETA", content: 12, unit: "U" },
+      { desc: "REMOLACHA", content: 6, unit: "U" },
+      { desc: "REPOLLO", content: 14, unit: "KG" },
+      { desc: "REPOLLO BLANCO", content: 12.5, unit: "KG" },
+      { desc: "REPOLLO ROJO", content: 12.5, unit: "KG" },
+      { desc: "ROMERO", content: 1, unit: "ATADO" },
+      { desc: "RUCULA", content: 3, unit: "KG" },
+      { desc: "TOMATE CHERRY AMARILLO", content: 8, unit: "KG" },
+      { desc: "TOMATE CHERRY CHOCO", content: 8, unit: "KG" },
+      { desc: "TOMATE CHERRY ROJO", content: 8, unit: "KG" },
+      { desc: "TOMATE PERITA", content: 19, unit: "KG" },
+      { desc: "TOMATE REDONDO", content: 17, unit: "KG" },
+      { desc: "UVAS", content: 8, unit: "KG" },
+      { desc: "ZANAHORIA", content: 9, unit: "KG" },
+      { desc: "ZAPALLITO", content: 13, unit: "KG" },
+      { desc: "ZUCCHINI", content: 16, unit: "KG" }
+    ];
+
+    // ---------------------------------------------------------
+    // 2. DATOS INICIALES UNIFICADOS (Hoja 1 + Hoja 2 + UxB)
+    // ---------------------------------------------------------
+    function getInitialState() {
+      const rawItems = [
+        // HOJA 1
+        ["Cabaña", "Sandias", 1, "U"],
+        ["Hernan", "Banana Ecuador", 19, "KG"],
+
+        ["Sebastian", "Anana", 12, "U"],
+        ["Sebastian", "Cebolla", 16, "KG"],
+        ["Sebastian", "Champignon", 5, "KG"],
+        ["Sebastian", "Cherry rojo", 8, "KG"],
+        ["Sebastian", "Ciruela", 9, "KG"],
+        ["Sebastian", "Curcuma", 1, "KG"],
+        ["Sebastian", "Jengibre", 1, "KG"],
+        ["Sebastian", "Limas", 5, "KG"],
+        ["Sebastian", "Limon", 17.5, "KG"],
+        ["Sebastian", "Pimiento", 9, "KG"],
+        ["Sebastian", "Tomate", 17, "KG"],
+        ["Sebastian", "Zanahoria 1", 9, "KG"],
+        ["Sebastian", "Zanahoria 2", 9, "KG"],
+        ["Sebastian", "Zapallito", 13, "KG"],
+        ["Sebastian", "Zucchini", 16, "KG"],
+
+        ["Jorge Sirk", "Mandarina", 18, "KG"],
+        ["Jorge Sirk", "Naranja", 16, "KG"],
+        ["Jorge Sirk", "Pomelo", 16, "KG"],
+
+        ["Marcos Mazurco", "Arandano", 12, "U"],
+        ["Marcos Mazurco", "Batata", 11, "KG"],
+        ["Marcos Mazurco", "Cabutia", 18.5, "KG"],
+        ["Marcos Mazurco", "Calabaza", 13, "KG"],
+        ["Marcos Mazurco", "Calamote", 10, "KG"],
+        ["Marcos Mazurco", "Cereza", 5, "KG"],
+        ["Marcos Mazurco", "Damasco", 9, "KG"],
+        ["Marcos Mazurco", "Esparrago", 12, "U"],
+        ["Marcos Mazurco", "Frambuesa", 12, "U"],
+        ["Marcos Mazurco", "Kiwi", 10, "KG"],
+        ["Marcos Mazurco", "Mango", 12, "U"],
+        ["Marcos Mazurco", "Manzana S", 19, "KG"],
+        ["Marcos Mazurco", "Palta", 9.5, "KG"],
+        ["Marcos Mazurco", "Pera", 19, "KG"],
+        ["Marcos Mazurco", "Pimiento", 9, "KG"],
+        ["Marcos Mazurco", "Princesa", 13, "KG"],
+        ["Marcos Mazurco", "Uva", 8, "KG"],
+        ["Marcos Mazurco", "Uva verde", 8, "KG"],
+        ["Marcos Mazurco", "Zapallo", 15, "KG"],
+
+        ["Andres", "Cereza", 5, "KG"],
+        ["Andres", "Durazno", 10, "KG"],
+
+        // HOJA 2
+        ["Lino Quinteros", "Acelga", 6, "U"],
+        ["Lino Quinteros", "Albahaca", 6, "U"],
+        ["Lino Quinteros", "Alcaucil", 18, "U"],
+        ["Lino Quinteros", "Amarga en paquete", 12, "U"],
+        ["Lino Quinteros", "Brocoli", 12, "U"],
+        ["Lino Quinteros", "Coliflor", 12, "U"],
+        ["Lino Quinteros", "Escarola", 12, "U"],
+        ["Lino Quinteros", "Lechuga morada", 5, "KG"],
+        ["Lino Quinteros", "Perejil", 6, "U"],
+        ["Lino Quinteros", "Puerro", 9, "U"],
+        ["Lino Quinteros", "Remolacha", 6, "U"],
+        ["Lino Quinteros", "Repollo blanco", 12.5, "KG"],
+        ["Lino Quinteros", "Repollo colorado", 12.5, "KG"],
+        ["Lino Quinteros", "Verdeo", 6, "U"],
+
+        ["Salina", "Aji picante", 5, "KG"],
+        ["Salina", "Alfalfa", 12, "U"],
+        ["Salina", "Amarga cortada", 12, "U"],
+        ["Salina", "Brote soja", 12, "U"],
+        ["Salina", "Brucela", 5, "KG"],
+        ["Salina", "Cherry amarillo", 8, "KG"],
+        ["Salina", "Cherry chocolate", 8, "KG"],
+        ["Salina", "Cibulette", 6, "U"],
+        ["Salina", "Cocos", 3, "U"],
+        ["Salina", "Eneldo", 6, "U"],
+        ["Salina", "Menta", 6, "U"],
+        ["Salina", "Papa noisette", 10, "KG"],
+        ["Salina", "Papa rejilla", 10, "KG"],
+        ["Salina", "Papaya", 6, "U"],
+        ["Salina", "Papines andino", 24, "KG"],
+        ["Salina", "Pitaya", 1, "KG"],
+        ["Salina", "Romero", 1, "ATADO"],
+        ["Salina", "Rucula", 3, "KG"],
+
+        ["Mario Olivera", "Aji vinagre", 5, "KG"],
+        ["Mario Olivera", "Akusay", 10, "KG"],
+        ["Mario Olivera", "Berenjena negra", 11, "KG"],
+        ["Mario Olivera", "Berenjena rayada", 9, "KG"],
+        ["Mario Olivera", "Chaucha Amarilla", 8.5, "KG"],
+        ["Mario Olivera", "Chaucha ancha", 8, "KG"],
+        ["Mario Olivera", "Chaucha fina", 7.5, "KG"],
+        ["Mario Olivera", "Chaucha verde", 7.5, "KG"],
+        ["Mario Olivera", "Choclo", 35, "U"],
+        ["Mario Olivera", "Espinaca", 12, "U"],
+        ["Mario Olivera", "Frutilla", 5, "KG"],
+        ["Mario Olivera", "Lechuga de hoja", 9, "KG"],
+        ["Mario Olivera", "Lechuga mantecosa", 9, "KG"],
+        ["Mario Olivera", "Lechuga repollada", 16, "KG"],
+        ["Mario Olivera", "Pepino", 12, "KG"],
+        ["Mario Olivera", "Rucula", 3, "KG"],
+        ["Mario Olivera", "Zapallito", 13, "KG"],
+        ["Mario Olivera", "Zucchini", 16, "KG"],
+
+        ["Bruno Pichi", "Papa", 17, "KG"],
+        ["Ariel Pellegrini", "Papa", 17, "KG"]
+      ];
+
+      const producers = [...new Set(rawItems.map(i => i[0]))];
+      const items = rawItems.map((row, idx) => ({
+        id: 'item_' + (idx + 1),
+        producer: row[0],
+        variety: row[1],
+        qty: 0,
+        content: row[2],
+        unit: row[3],
+        boxPrice: '',
+        margin: 50
+      }));
+
+      return {
+        globalMargin: 50,
+        rounding: 100,
+        producers,
+        items,
+        uxbReference: DEFAULT_UXB_REFERENCE.map(r => ({ ...r }))
+      };
+    }
+
+    // Estado global en memoria
+    let state = loadState();
+    let selectedProducer = 'TODOS';
+    let currentTab = 'pedidos';
+
+    // ---------------------------------------------------------
+    // 3. PERSISTENCIA (localStorage)
+    // ---------------------------------------------------------
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.items)) {
+            // Retrocompatibilidad: asegurar que exista uxbReference editable
+            if (!Array.isArray(parsed.uxbReference) || parsed.uxbReference.length === 0) {
+              parsed.uxbReference = DEFAULT_UXB_REFERENCE.map(r => ({ ...r }));
+            }
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.error('Error cargando datos:', e);
+      }
+      return getInitialState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Error guardando datos:', e);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 4. CÁLCULOS Y FORMATO
+    // ---------------------------------------------------------
+    function calcUnitCost(item) {
+      const price = parseFloat(item.boxPrice);
+      const content = parseFloat(item.content);
+      if (!price || !content || content <= 0) return 0;
+      return price / content;
+    }
+
+    function calcSalePrice(item) {
+      const cost = calcUnitCost(item);
+      if (cost <= 0) return 0;
+      const margin = parseFloat(item.margin);
+      const safeMargin = isNaN(margin) ? state.globalMargin : margin;
+      const rawSale = cost * (1 + safeMargin / 100);
+      const roundTo = parseInt(state.rounding, 10) || 1;
+      if (roundTo <= 1) return Math.round(rawSale);
+      return Math.ceil(rawSale / roundTo) * roundTo;
+    }
+
+    function formatMoney(num) {
+      if (!num || isNaN(num)) return '$0';
+      return '$' + Math.round(num).toLocaleString('es-AR');
+    }
+
+    function getUnitLabel(unit) {
+      if (unit === 'KG') return 'kg';
+      if (unit === 'U') return 'u';
+      return 'atado';
+    }
+
+    // ---------------------------------------------------------
+    // 5. NAVEGACIÓN Y RENDERIZADO PRINCIPAL
+    // ---------------------------------------------------------
+    function switchTab(tab) {
+      currentTab = tab;
+      ['pedidos', 'precios', 'uxb', 'config'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('tab-' + t);
+        if (t === tab) {
+          btn.classList.add('border-loreal-600', 'text-loreal-700', 'font-semibold');
+          btn.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+        } else {
+          btn.classList.remove('border-loreal-600', 'text-loreal-700', 'font-semibold');
+          btn.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+        }
+      });
+
+      if (tab === 'pedidos') renderOrders();
+      if (tab === 'precios') renderPriceList();
+      if (tab === 'uxb') renderUxbTable();
+      if (tab === 'config') renderProducersConfig();
+    }
+
+    function updateKPIs() {
+      let totalCajones = 0;
+      let totalCompra = 0;
+      const activeProducers = new Set();
+
+      state.items.forEach(item => {
+        const qty = parseFloat(item.qty) || 0;
+        if (qty > 0) {
+          totalCajones += qty;
+          activeProducers.add(item.producer);
+          const price = parseFloat(item.boxPrice) || 0;
+          totalCompra += qty * price;
+        }
+      });
+
+      document.getElementById('kpiCajones').textContent = totalCajones;
+      document.getElementById('kpiProductoresActivos').textContent = `${activeProducers.size} prod.`;
+      document.getElementById('kpiTotalCompra').textContent = formatMoney(totalCompra);
+
+      const badge = document.getElementById('badgeResumenBtn');
+      if (totalCajones > 0) {
+        badge.textContent = totalCajones;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderProducerPills() {
+      const container = document.getElementById('producerPills');
+      const countsByProducer = {};
+      state.items.forEach(item => {
+        const q = parseFloat(item.qty) || 0;
+        if (q > 0) {
+          countsByProducer[item.producer] = (countsByProducer[item.producer] || 0) + q;
+        }
+      });
+
+      const totalOrdered = Object.values(countsByProducer).reduce((a, b) => a + b, 0);
+
+      let html = `
+        <button onclick="selectProducer('TODOS')"
+          class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
+            selectedProducer === 'TODOS'
+              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+          }">
+          <span>Todos (${state.items.length})</span>
+          ${totalOrdered > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] ${selectedProducer === 'TODOS' ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}">${totalOrdered}</span>` : ''}
+        </button>
+      `;
+
+      state.producers.forEach(prod => {
+        const count = countsByProducer[prod] || 0;
+        const isActive = selectedProducer === prod;
+        html += `
+          <button onclick="selectProducer('${escapeQuotes(prod)}')"
+            class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
+              isActive
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                : count > 0
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+            }">
+            <span>${escapeHTML(prod)}</span>
+            ${count > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] ${isActive ? 'bg-emerald-800 text-white' : 'bg-emerald-600 text-white'}">${count}</span>` : ''}
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+
+      // Mostrar botón de copiar WhatsApp del productor actual si hay uno seleccionado
+      const copyBtn = document.getElementById('copyCurrentProducerBtn');
+      if (selectedProducer !== 'TODOS') {
+        copyBtn.classList.remove('hidden');
+      } else {
+        copyBtn.classList.add('hidden');
+      }
+    }
+
+    function selectProducer(prod) {
+      selectedProducer = prod;
+      renderOrders();
+    }
+
+    function resetFilters() {
+      selectedProducer = 'TODOS';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('onlyOrderedCheck').checked = false;
+      renderOrders();
+    }
+
+    function renderOrders() {
+      renderProducerPills();
+      updateKPIs();
+
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const onlyOrdered = document.getElementById('onlyOrderedCheck').checked;
+
+      const filtered = state.items.filter(item => {
+        if (selectedProducer !== 'TODOS' && item.producer !== selectedProducer) return false;
+        if (onlyOrdered && !(parseFloat(item.qty) > 0)) return false;
+        if (query) {
+          const matchVar = item.variety.toLowerCase().includes(query);
+          const matchProd = item.producer.toLowerCase().includes(query);
+          if (!matchVar && !matchProd) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('ordersTableBody');
+      const mobileList = document.getElementById('ordersMobileList');
+      const emptyState = document.getElementById('emptyOrdersState');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        mobileList.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      // Render Desktop
+      tbody.innerHTML = filtered.map(item => {
+        const cost = calcUnitCost(item);
+        const sale = calcSalePrice(item);
+        const qty = parseFloat(item.qty) || 0;
+        const boxPrice = parseFloat(item.boxPrice) || 0;
+        const subtotal = qty * boxPrice;
+        const hasOrder = qty > 0;
+        const unitLbl = getUnitLabel(item.unit);
+
+        return `
+          <tr id="row-${item.id}" class="transition ${hasOrder ? 'bg-emerald-50/40' : 'hover:bg-slate-50/80'}">
+            <td class="py-2.5 px-4">
+              <div class="font-semibold text-slate-900">${escapeHTML(item.variety)}</div>
+              <div class="text-xs text-slate-500">${escapeHTML(item.producer)}</div>
+            </td>
+
+            <!-- Cantidad de cajones -->
+            <td class="py-2.5 px-3">
+              <div class="flex items-center justify-center gap-1">
+                <button onclick="stepQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition">−</button>
+                <input type="number" min="0" step="0.5" value="${qty || ''}" placeholder="0"
+                  oninput="updateItemField('${item.id}', 'qty', this.value)"
+                  class="w-14 text-center py-1 rounded-lg border ${hasOrder ? 'border-emerald-400 bg-white font-bold text-emerald-800' : 'border-slate-300 bg-white text-slate-800'} text-sm focus:border-emerald-500 focus:outline-none tabular-nums" />
+                <button onclick="stepQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition">+</button>
+              </div>
+            </td>
+
+            <!-- Contenido x Cajón -->
+            <td class="py-2.5 px-3">
+              <div class="flex items-center justify-center gap-1">
+                <input type="number" min="0.1" step="0.5" value="${item.content}"
+                  oninput="updateItemField('${item.id}', 'content', this.value)"
+                  class="w-16 text-right px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 text-sm focus:outline-none tabular-nums" />
+                <select onchange="updateItemField('${item.id}', 'unit', this.value)"
+                  class="px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 focus:border-emerald-500 focus:outline-none">
+                  <option value="KG" ${item.unit === 'KG' ? 'selected' : ''}>KG</option>
+                  <option value="U" ${item.unit === 'U' ? 'selected' : ''}>U</option>
+                  <option value="ATADO" ${item.unit === 'ATADO' ? 'selected' : ''}>ATADO</option>
+                </select>
+              </div>
+            </td>
+
+            <!-- Precio Cajón -->
+            <td class="py-2.5 px-3">
+              <div class="relative">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                <input type="number" min="0" step="100" value="${item.boxPrice}" placeholder="0"
+                  oninput="updateItemField('${item.id}', 'boxPrice', this.value)"
+                  class="w-full text-right pl-6 pr-2.5 py-1 rounded-lg border border-slate-300 text-sm font-medium focus:border-emerald-500 focus:outline-none tabular-nums" />
+              </div>
+            </td>
+
+            <!-- Costo Unitario -->
+            <td class="py-2.5 px-3 text-right tabular-nums">
+              <span id="cost-${item.id}" class="font-medium text-slate-700">${cost > 0 ? formatMoney(cost) : '—'}</span>
+              <span class="text-[11px] text-slate-400">${cost > 0 ? '/' + unitLbl : ''}</span>
+            </td>
+
+            <!-- Margen % -->
+            <td class="py-2.5 px-3">
+              <div class="relative">
+                <input type="number" min="0" max="500" step="5" value="${item.margin}"
+                  oninput="updateItemField('${item.id}', 'margin', this.value)"
+                  class="w-full text-right pr-5 pl-2 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none tabular-nums" />
+                <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">%</span>
+              </div>
+            </td>
+
+            <!-- Precio Venta -->
+            <td class="py-2.5 px-3 text-right bg-emerald-50/40 tabular-nums">
+              <span id="sale-${item.id}" class="font-bold text-emerald-700 text-base">${sale > 0 ? formatMoney(sale) : '—'}</span>
+              <span class="text-[11px] text-emerald-600/80">${sale > 0 ? '/' + unitLbl : ''}</span>
+            </td>
+
+            <!-- Subtotal -->
+            <td class="py-2.5 px-3 text-right tabular-nums font-semibold text-slate-800">
+              <span id="sub-${item.id}">${subtotal > 0 ? formatMoney(subtotal) : '—'}</span>
+            </td>
+
+            <!-- Eliminar -->
+            <td class="py-2.5 px-2 text-center">
+              <button onclick="confirmDeleteProduct('${item.id}')" title="Eliminar producto" class="text-slate-300 hover:text-red-500 p-1 rounded-lg transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Render Móvil / Tablet (Optimizado para uso con una mano en el mercado)
+      mobileList.innerHTML = filtered.map(item => {
+        const cost = calcUnitCost(item);
+        const sale = calcSalePrice(item);
+        const qty = parseFloat(item.qty) || 0;
+        const boxPrice = parseFloat(item.boxPrice) || 0;
+        const subtotal = qty * boxPrice;
+        const hasOrder = qty > 0;
+        const unitLbl = getUnitLabel(item.unit);
+
+        return `
+          <div id="mob-${item.id}" class="p-3.5 sm:p-4 space-y-3 ${hasOrder ? 'bg-loreal-50/70' : 'bg-white'}">
+            <!-- Cabecera tarjeta -->
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <h4 class="font-bold text-slate-900 text-base truncate">${escapeHTML(item.variety)}</h4>
+                  <button onclick="confirmDeleteProduct('${item.id}')" title="Eliminar" class="text-slate-300 active:text-red-500 p-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                  </button>
+                </div>
+                <span class="inline-block text-xs font-medium text-slate-500">${escapeHTML(item.producer)}</span>
+              </div>
+
+              <!-- Control de cantidad táctil amplio -->
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="stepQty('${item.id}', -1)" class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 font-bold text-xl flex items-center justify-center">−</button>
+                <input type="number" inputmode="decimal" min="0" step="0.5" value="${qty || ''}" placeholder="0"
+                  oninput="updateItemField('${item.id}', 'qty', this.value)"
+                  class="w-14 h-10 text-center rounded-xl border ${hasOrder ? 'border-loreal-500 bg-white font-bold text-loreal-700' : 'border-slate-300 bg-white'} text-base tabular-nums focus:outline-none" />
+                <button onclick="stepQty('${item.id}', 1)" class="w-10 h-10 rounded-xl bg-loreal-600 active:bg-loreal-700 text-white font-bold text-xl flex items-center justify-center">+</button>
+              </div>
+            </div>
+
+            <!-- Inputs de Contenido, Precio Cajón y Margen -->
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Contenido</label>
+                <div class="flex items-center gap-1">
+                  <input type="number" inputmode="decimal" min="0.1" step="0.5" value="${item.content}"
+                    oninput="updateItemField('${item.id}', 'content', this.value)"
+                    class="w-full px-2 py-2 rounded-lg border border-slate-200 text-sm tabular-nums bg-white" />
+                  <select onchange="updateItemField('${item.id}', 'unit', this.value)" class="px-1 py-2 rounded-lg border border-slate-200 text-xs font-semibold bg-slate-50">
+                    <option value="KG" ${item.unit === 'KG' ? 'selected' : ''}>KG</option>
+                    <option value="U" ${item.unit === 'U' ? 'selected' : ''}>U</option>
+                    <option value="ATADO" ${item.unit === 'ATADO' ? 'selected' : ''}>AT</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Precio Cajón</label>
+                <input type="number" inputmode="numeric" min="0" step="100" value="${item.boxPrice}" placeholder="$0"
+                  oninput="updateItemField('${item.id}', 'boxPrice', this.value)"
+                  class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-medium tabular-nums bg-white" />
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Margen %</label>
+                <input type="number" inputmode="numeric" min="0" max="500" step="5" value="${item.margin}"
+                  oninput="updateItemField('${item.id}', 'margin', this.value)"
+                  class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium tabular-nums" />
+              </div>
+            </div>
+
+            <!-- Resultados calculados -->
+            <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 text-xs">
+              <div>
+                <span class="text-slate-500">Costo:</span>
+                <strong id="mob-cost-${item.id}" class="text-slate-800 tabular-nums">${cost > 0 ? formatMoney(cost) + '/' + unitLbl : '—'}</strong>
+              </div>
+              <div>
+                <span class="text-loreal-700 font-medium">Venta:</span>
+                <strong id="mob-sale-${item.id}" class="text-loreal-700 text-sm tabular-nums">${sale > 0 ? formatMoney(sale) + '/' + unitLbl : '—'}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500">Subt:</span>
+                <strong id="mob-sub-${item.id}" class="text-slate-900 tabular-nums">${subtotal > 0 ? formatMoney(subtotal) : '—'}</strong>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ---------------------------------------------------------
+    // 6. ACTUALIZACIÓN EN VIVO DE CANTIDADES, PRECIOS Y MARGEN
+    // ---------------------------------------------------------
+    function stepQty(id, delta) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      const current = parseFloat(item.qty) || 0;
+      const next = Math.max(0, Math.round((current + delta) * 10) / 10);
+      item.qty = next;
+      saveState();
+      renderOrders();
+    }
+
+    function updateItemField(id, field, value) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+
+      if (field === 'unit') {
+        item.unit = value;
+      } else if (field === 'boxPrice') {
+        item.boxPrice = value === '' ? '' : parseFloat(value);
+      } else {
+        item[field] = value === '' ? 0 : parseFloat(value);
+      }
+
+      saveState();
+      updateKPIs();
+      renderProducerPills();
+
+      // Actualizar celdas calculadas sin perder foco del input
+      const cost = calcUnitCost(item);
+      const sale = calcSalePrice(item);
+      const qty = parseFloat(item.qty) || 0;
+      const boxPrice = parseFloat(item.boxPrice) || 0;
+      const subtotal = qty * boxPrice;
+      const unitLbl = getUnitLabel(item.unit);
+
+      const costEl = document.getElementById('cost-' + id);
+      if (costEl) costEl.textContent = cost > 0 ? formatMoney(cost) : '—';
+      const saleEl = document.getElementById('sale-' + id);
+      if (saleEl) saleEl.textContent = sale > 0 ? formatMoney(sale) : '—';
+      const subEl = document.getElementById('sub-' + id);
+      if (subEl) subEl.textContent = subtotal > 0 ? formatMoney(subtotal) : '—';
+
+      const mobCostEl = document.getElementById('mob-cost-' + id);
+      if (mobCostEl) mobCostEl.textContent = cost > 0 ? `${formatMoney(cost)}/${unitLbl}` : '—';
+      const mobSaleEl = document.getElementById('mob-sale-' + id);
+      if (mobSaleEl) mobSaleEl.textContent = sale > 0 ? `${formatMoney(sale)}/${unitLbl}` : '—';
+      const mobSubEl = document.getElementById('mob-sub-' + id);
+      if (mobSubEl) mobSubEl.textContent = subtotal > 0 ? formatMoney(subtotal) : '—';
+
+      if (field === 'unit') {
+        renderOrders();
+      }
+    }
+
+    function updateGlobalSettings() {
+      const marginVal = parseFloat(document.getElementById('globalMarginInput').value);
+      state.globalMargin = isNaN(marginVal) ? 50 : marginVal;
+      state.rounding = parseInt(document.getElementById('roundingSelect').value, 10) || 1;
+      saveState();
+      if (currentTab === 'pedidos') renderOrders();
+      if (currentTab === 'precios') renderPriceList();
+    }
+
+    function applyGlobalMarginToAll() {
+      const marginVal = parseFloat(document.getElementById('globalMarginInput').value);
+      state.globalMargin = isNaN(marginVal) ? 50 : marginVal;
+      state.items.forEach(item => {
+        item.margin = state.globalMargin;
+      });
+      saveState();
+      renderOrders();
+      if (currentTab === 'precios') renderPriceList();
+      showToast(`Margen del ${state.globalMargin}% aplicado a todos los productos`);
+    }
+
+    // ---------------------------------------------------------
+    // 7. VISTA 2: LISTA DE PRECIOS AL PÚBLICO
+    // ---------------------------------------------------------
+    function renderPriceList() {
+      const q = (document.getElementById('searchPriceInput')?.value || '').trim().toLowerCase();
+      const pricedItems = state.items
+        .filter(i => calcSalePrice(i) > 0)
+        .filter(i => !q || i.variety.toLowerCase().includes(q) || i.producer.toLowerCase().includes(q))
+        .sort((a, b) => a.variety.localeCompare(b.variety));
+
+      const tbody = document.getElementById('priceListBody');
+      const empty = document.getElementById('emptyPricesState');
+
+      if (pricedItems.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = pricedItems.map(i => {
+        const cost = calcUnitCost(i);
+        const sale = calcSalePrice(i);
+        const unitLbl = getUnitLabel(i.unit);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4">
+              <div class="font-semibold text-slate-900">${escapeHTML(i.variety)}</div>
+              <div class="text-xs text-slate-500">${escapeHTML(i.producer)} · ${i.content} ${i.unit}</div>
+            </td>
+            <td class="py-3 px-3 text-right tabular-nums text-slate-600">${formatMoney(i.boxPrice)}</td>
+            <td class="py-3 px-3 text-right tabular-nums text-slate-700">${formatMoney(cost)}/${unitLbl}</td>
+            <td class="py-3 px-3 text-center tabular-nums text-xs font-semibold text-slate-500">${i.margin}%</td>
+            <td class="py-3 px-4 text-right bg-emerald-50/40 font-extrabold text-emerald-700 text-base tabular-nums">${formatMoney(sale)}/${unitLbl}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ---------------------------------------------------------
+    // 8. VISTA 3: REFERENCIA UxB / KGxB (EDITABLE Y PERSISTENTE)
+    // ---------------------------------------------------------
+    function renderUxbTable() {
+      const q = document.getElementById('searchUxbInput').value.trim().toLowerCase();
+      const sorted = [...state.uxbReference].sort((a, b) => a.desc.localeCompare(b.desc));
+      const filtered = sorted.filter(r => r.desc.toLowerCase().includes(q));
+      const grid = document.getElementById('uxbGrid');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-8 text-center text-sm text-slate-500">No se encontraron referencias con ese nombre.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(r => {
+        const idx = state.uxbReference.indexOf(r);
+        return `
+          <div class="bg-white rounded-xl p-3 border border-slate-200 flex items-center justify-between gap-2 shadow-xs hover:border-loreal-500 transition">
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-xs sm:text-sm text-slate-800 truncate" title="${escapeHTML(r.desc)}">${escapeHTML(r.desc)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <input type="number" inputmode="decimal" step="0.1" min="0.1" value="${r.content}"
+                onchange="updateUxbItem(${idx}, 'content', this.value)"
+                class="w-16 text-right px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-loreal-500 text-xs font-bold text-slate-800 tabular-nums focus:outline-none" />
+              <select onchange="updateUxbItem(${idx}, 'unit', this.value)"
+                class="px-1.5 py-1 rounded-lg border border-slate-200 text-xs font-bold ${r.unit === 'KG' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'} focus:outline-none">
+                <option value="KG" ${r.unit === 'KG' ? 'selected' : ''}>KG</option>
+                <option value="U" ${r.unit === 'U' ? 'selected' : ''}>U</option>
+                <option value="ATADO" ${r.unit === 'ATADO' ? 'selected' : ''}>AT</option>
+              </select>
+              <button onclick="deleteUxbItem(${idx})" title="Eliminar referencia" class="p-1 text-slate-300 hover:text-red-500 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addUxbItem(e) {
+      e.preventDefault();
+      const descInput = document.getElementById('newUxbDesc');
+      const contentInput = document.getElementById('newUxbContent');
+      const unitSelect = document.getElementById('newUxbUnit');
+
+      const desc = descInput.value.trim().toUpperCase();
+      const content = parseFloat(contentInput.value) || 1;
+      const unit = unitSelect.value;
+
+      if (!desc) return;
+
+      const existingIdx = state.uxbReference.findIndex(r => r.desc.toUpperCase() === desc);
+      if (existingIdx >= 0) {
+        state.uxbReference[existingIdx].content = content;
+        state.uxbReference[existingIdx].unit = unit;
+        showToast(`Referencia "${desc}" actualizada a ${content} ${unit}`);
+      } else {
+        state.uxbReference.push({ desc, content, unit });
+        showToast(`Referencia "${desc}" agregada`);
+      }
+
+      saveState();
+      descInput.value = '';
+      renderUxbTable();
+    }
+
+    function updateUxbItem(idx, field, val) {
+      if (!state.uxbReference[idx]) return;
+      if (field === 'content') {
+        state.uxbReference[idx].content = parseFloat(val) || 1;
+      } else if (field === 'unit') {
+        state.uxbReference[idx].unit = val;
+      }
+      saveState();
+      renderUxbTable();
+      showToast(`Peso actualizado: ${state.uxbReference[idx].desc}`);
+    }
+
+    function deleteUxbItem(idx) {
+      const target = state.uxbReference[idx];
+      if (!target) return;
+      openConfirmModal(
+        'Eliminar Referencia',
+        `¿Quitar "${target.desc}" de la tabla de referencia UxB / KGxB?`,
+        () => {
+          state.uxbReference.splice(idx, 1);
+          saveState();
+          renderUxbTable();
+          showToast('Referencia eliminada');
+        }
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 9. GESTIÓN DE PRODUCTORES (VISTA 4)
+    // ---------------------------------------------------------
+    function renderProducersConfig() {
+      const list = document.getElementById('producersConfigList');
+      if (!list) return;
+      list.innerHTML = state.producers.map(prod => {
+        const count = state.items.filter(i => i.producer === prod).length;
+        return `
+          <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-sm">
+            <div>
+              <span class="font-semibold text-slate-800">${escapeHTML(prod)}</span>
+              <span class="ml-2 text-xs text-slate-400">(${count} prod.)</span>
+            </div>
+            <button onclick="deleteProducer('${escapeQuotes(prod)}')" class="text-xs font-medium text-red-500 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 transition">
+              Quitar
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addProducer() {
+      const input = document.getElementById('newProducerName');
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.producers.some(p => p.toLowerCase() === name.toLowerCase())) {
+        showToast('Ese productor ya existe');
+        return;
+      }
+      state.producers.push(name);
+      saveState();
+      input.value = '';
+      renderProducersConfig();
+      renderProducerPills();
+      showToast(`Productor "${name}" agregado`);
+    }
+
+    function deleteProducer(prod) {
+      const count = state.items.filter(i => i.producer === prod).length;
+      openConfirmModal(
+        'Eliminar Productor',
+        `¿Eliminar a "${prod}"? ${count > 0 ? `También se quitarán sus ${count} productos asociados.` : ''}`,
+        () => {
+          state.producers = state.producers.filter(p => p !== prod);
+          state.items = state.items.filter(i => i.producer !== prod);
+          if (selectedProducer === prod) selectedProducer = 'TODOS';
+          saveState();
+          renderProducersConfig();
+          renderOrders();
+          showToast(`Productor "${prod}" eliminado`);
+        }
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 10. AGREGAR / ELIMINAR PRODUCTO
+    // ---------------------------------------------------------
+    function openAddProductModal() {
+      const select = document.getElementById('newProdProducer');
+      select.innerHTML = state.producers.map(p =>
+        `<option value="${escapeHTML(p)}" ${p === selectedProducer ? 'selected' : ''}>${escapeHTML(p)}</option>`
+      ).join('');
+
+      const datalist = document.getElementById('uxbDatalist');
+      datalist.innerHTML = state.uxbReference.map(r => `<option value="${escapeHTML(r.desc)}">`).join('');
+
+      document.getElementById('newProdName').value = '';
+      document.getElementById('newProdContent').value = '10';
+      document.getElementById('newProdUnit').value = 'KG';
+
+      openModal('addProductModal');
+    }
+
+    function autoFillFromUxb() {
+      const val = document.getElementById('newProdName').value.trim().toLowerCase();
+      const match = state.uxbReference.find(r => r.desc.toLowerCase() === val);
+      if (match) {
+        document.getElementById('newProdContent').value = match.content;
+        document.getElementById('newProdUnit').value = match.unit;
+      }
+    }
+
+    function saveNewProduct(e) {
+      e.preventDefault();
+      const producer = document.getElementById('newProdProducer').value;
+      const variety = document.getElementById('newProdName').value.trim();
+      const content = parseFloat(document.getElementById('newProdContent').value) || 1;
+      const unit = document.getElementById('newProdUnit').value;
+
+      if (!variety) return;
+
+      state.items.unshift({
+        id: 'item_' + Date.now(),
+        producer,
+        variety,
+        qty: 0,
+        content,
+        unit,
+        boxPrice: '',
+        margin: state.globalMargin
+      });
+
+      saveState();
+      closeModal('addProductModal');
+      renderOrders();
+      showToast(`"${variety}" agregado a ${producer}`);
+    }
+
+    function confirmDeleteProduct(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      openConfirmModal(
+        'Eliminar Producto',
+        `¿Querés quitar "${item.variety}" (${item.producer}) del listado?`,
+        () => {
+          state.items = state.items.filter(i => i.id !== id);
+          saveState();
+          renderOrders();
+          showToast('Producto eliminado');
+        }
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 11. WHATSAPP Y PORTAPAPELES
+    // ---------------------------------------------------------
+    function buildProducerWhatsAppText(producer) {
+      const ordered = state.items.filter(i => i.producer === producer && parseFloat(i.qty) > 0);
+      if (ordered.length === 0) return '';
+
+      const hoy = new Date().toLocaleDateString('es-AR');
+      const totalCaj = ordered.reduce((sum, i) => sum + parseFloat(i.qty), 0);
+
+      let text = `*PEDIDO VERDULERIA LO REAL* (${hoy})\n`;
+      text += `*Productor:* ${producer}\n`;
+      text += `--------------------\n`;
+      ordered.forEach(i => {
+        text += `• *${i.qty}* x ${i.variety}\n`;
+      });
+      text += `--------------------\n`;
+      text += `*Total:* ${totalCaj} cajones/bultos`;
+      return text;
+    }
+
+    function copyCurrentProducerWhatsApp() {
+      if (selectedProducer === 'TODOS') return;
+      const text = buildProducerWhatsAppText(selectedProducer);
+      if (!text) {
+        showToast(`No hay cantidades cargadas para ${selectedProducer}`);
+        return;
+      }
+      copyToClipboard(text);
+      showToast(`Pedido de ${selectedProducer} copiado para WhatsApp`);
+    }
+
+    function openResumenModal() {
+      const content = document.getElementById('resumenModalContent');
+      const grouped = {};
+      state.items.forEach(i => {
+        if (parseFloat(i.qty) > 0) {
+          if (!grouped[i.producer]) grouped[i.producer] = [];
+          grouped[i.producer].push(i);
+        }
+      });
+
+      const producersWithOrders = Object.keys(grouped);
+      if (producersWithOrders.length === 0) {
+        content.innerHTML = `
+          <div class="py-8 text-center text-slate-500 text-sm">
+            Todavía no cargaste cantidades en ningún productor. Cargá al menos 1 cajón para generar los mensajes de WhatsApp.
+          </div>
+        `;
+      } else {
+        content.innerHTML = producersWithOrders.map(prod => {
+          const items = grouped[prod];
+          const totalCaj = items.reduce((s, i) => s + parseFloat(i.qty), 0);
+          const totalPesos = items.reduce((s, i) => s + (parseFloat(i.qty) * (parseFloat(i.boxPrice) || 0)), 0);
+
+          return `
+            <div class="border border-slate-200 rounded-xl p-4 space-y-2.5 bg-slate-50/50">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="font-bold text-slate-900">${escapeHTML(prod)}</h4>
+                  <p class="text-xs text-slate-500">${totalCaj} cajones ${totalPesos > 0 ? '· Est. ' + formatMoney(totalPesos) : ''}</p>
+                </div>
+                <button onclick="copyProducerFromModal('${escapeQuotes(prod)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                  Copiar WhatsApp
+                </button>
+              </div>
+              <ul class="text-sm text-slate-700 space-y-1 pl-1">
+                ${items.map(i => `
+                  <li class="flex justify-between">
+                    <span>• <strong>${i.qty}</strong> x ${escapeHTML(i.variety)}</span>
+                    <span class="text-xs text-slate-400 tabular-nums">${i.boxPrice ? formatMoney(i.qty * i.boxPrice) : ''}</span>
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          `;
+        }).join('');
+      }
+
+      openModal('resumenModal');
+    }
+
+    function copyProducerFromModal(prod) {
+      const text = buildProducerWhatsAppText(prod);
+      if (text) {
+        copyToClipboard(text);
+        showToast(`Pedido de ${prod} copiado`);
+      }
+    }
+
+    function copyAllOrdersWhatsApp() {
+      const hoy = new Date().toLocaleDateString('es-AR');
+      const grouped = {};
+      state.items.forEach(i => {
+        if (parseFloat(i.qty) > 0) {
+          if (!grouped[i.producer]) grouped[i.producer] = [];
+          grouped[i.producer].push(i);
+        }
+      });
+
+      const keys = Object.keys(grouped);
+      if (keys.length === 0) {
+        showToast('No hay pedidos cargados');
+        return;
+      }
+
+      let text = `*RESUMEN GENERAL - VERDULERIA LO REAL (${hoy})*\n\n`;
+      let granTotal = 0;
+      keys.forEach(prod => {
+        text += `*${prod.toUpperCase()}*\n`;
+        grouped[prod].forEach(i => {
+          text += `• ${i.qty} x ${i.variety}\n`;
+          granTotal += parseFloat(i.qty);
+        });
+        text += `\n`;
+      });
+      text += `*TOTAL GENERAL: ${granTotal} cajones*`;
+
+      copyToClipboard(text);
+      showToast('Resumen general copiado para WhatsApp');
+    }
+
+    function copyPriceListWhatsApp() {
+      const items = state.items.filter(i => calcSalePrice(i) > 0).sort((a, b) => a.variety.localeCompare(b.variety));
+      if (items.length === 0) {
+        showToast('No hay precios cargados para copiar');
+        return;
+      }
+      const hoy = new Date().toLocaleDateString('es-AR');
+      let text = `*LISTA DE PRECIOS - VERDULERIA LO REAL (${hoy})*\n--------------------\n`;
+      items.forEach(i => {
+        text += `• ${i.variety}: *${formatMoney(calcSalePrice(i))}* /${getUnitLabel(i.unit)}\n`;
+      });
+      copyToClipboard(text);
+      showToast('Lista de precios copiada para WhatsApp');
+    }
+
+    // ---------------------------------------------------------
+    // 12B. IMPORTAR EXCELS (.xlsx) Y SINCRONIZAR DESDE GITHUB
+    // ---------------------------------------------------------
+    function parseContentString(raw) {
+      const str = String(raw || '').trim().toUpperCase().replace(',', '.');
+      const match = str.match(/(\d+(?:\.\d+)?)\s*(KG|U|UNID|ATADO)?/);
+      if (!match) return null;
+      const num = parseFloat(match[1]);
+      let unit = 'KG';
+      if (match[2] === 'U' || match[2] === 'UNID') unit = 'U';
+      if (match[2] === 'ATADO') unit = 'ATADO';
+      return { content: num, unit };
+    }
+
+    function importUxbExcel(event) {
+      const file = event.target.files[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          let updated = 0;
+          let added = 0;
+
+          wb.SheetNames.forEach(sheetName => {
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
+            rows.forEach(row => {
+              if (!row || row.length < 2) return;
+              const desc = String(row[0] || '').trim().toUpperCase();
+              const parsed = parseContentString(row[1]);
+              if (!desc || desc.includes('DESCRIPC') || desc.includes('PRODUCTO') || !parsed) return;
+
+              const idx = state.uxbReference.findIndex(r => r.desc.toUpperCase() === desc);
+              if (idx >= 0) {
+                state.uxbReference[idx].content = parsed.content;
+                state.uxbReference[idx].unit = parsed.unit;
+                updated++;
+              } else {
+                state.uxbReference.push({ desc, content: parsed.content, unit: parsed.unit });
+                added++;
+              }
+            });
+          });
+
+          saveState();
+          renderUxbTable();
+          showToast(`UxB importado: ${added} nuevos, ${updated} actualizados`);
+        } catch (err) {
+          console.error(err);
+          showToast('No se pudo leer el Excel de UxB');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
+    }
+
+    function importOrdersExcel(event) {
+      const file = event.target.files[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          let added = 0;
+
+          wb.SheetNames.forEach(sheetName => {
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
+            // Detectar bloques de columnas que contengan "Productor" y "Variedad"
+            let colPairs = [];
+            rows.forEach(row => {
+              if (!row) return;
+              // Buscar encabezados
+              const foundHeaders = [];
+              row.forEach((cell, idx) => {
+                const txt = String(cell || '').trim().toLowerCase();
+                if (txt === 'productor') {
+                  foundHeaders.push({ prodCol: idx, varCol: idx + 1 });
+                }
+              });
+              if (foundHeaders.length > 0) {
+                colPairs = foundHeaders;
+                return;
+              }
+
+              // Si ya detectamos columnas, leer filas
+              colPairs.forEach(pair => {
+                const prod = String(row[pair.prodCol] || '').trim();
+                const variety = String(row[pair.varCol] || '').trim();
+                if (!prod || !variety || prod.toLowerCase() === 'productor' || variety.toLowerCase() === 'variedad') return;
+
+                if (!state.producers.some(p => p.toLowerCase() === prod.toLowerCase())) {
+                  state.producers.push(prod);
+                }
+
+                const exists = state.items.some(i =>
+                  i.producer.toLowerCase() === prod.toLowerCase() &&
+                  i.variety.toLowerCase() === variety.toLowerCase()
+                );
+
+                if (!exists) {
+                  // Buscar peso sugerido en tabla UxB
+                  const uxbMatch = state.uxbReference.find(r =>
+                    variety.toUpperCase().includes(r.desc.toUpperCase()) ||
+                    r.desc.toUpperCase().includes(variety.toUpperCase())
+                  );
+                  state.items.push({
+                    id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    producer: prod,
+                    variety: variety,
+                    qty: 0,
+                    content: uxbMatch ? uxbMatch.content : 10,
+                    unit: uxbMatch ? uxbMatch.unit : 'KG',
+                    boxPrice: '',
+                    margin: state.globalMargin
+                  });
+                  added++;
+                }
+              });
+            });
+          });
+
+          saveState();
+          renderOrders();
+          renderProducersConfig();
+          showToast(added > 0 ? `Se agregaron ${added} productos desde el Excel` : 'Catálogo ya estaba al día');
+        } catch (err) {
+          console.error(err);
+          showToast('Error al leer el Excel de pedidos');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
+    }
+
+    async function syncFromGitHub() {
+      try {
+        showToast('Buscando actualización en GitHub...');
+        const res = await fetch('./respaldo_verduleria.json?t=' + Date.now());
+        if (!res.ok) {
+          showToast('No se encontró respaldo_verduleria.json en este repositorio');
+          return;
+        }
+        const parsed = await res.json();
+        if (parsed && Array.isArray(parsed.items) && Array.isArray(parsed.producers)) {
+          if (!Array.isArray(parsed.uxbReference)) {
+            parsed.uxbReference = state.uxbReference;
+          }
+          state = parsed;
+          saveState();
+          initUIValues();
+          renderOrders();
+          renderUxbTable();
+          renderProducersConfig();
+          showToast('Datos actualizados desde GitHub');
+        } else {
+          showToast('El archivo respaldo_verduleria.json no es válido');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error al conectar con GitHub (verificá conexión)');
+      }
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'respaldo_verduleria.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Respaldo descargado (respaldo_verduleria.json)');
+    }
+
+    function copyToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {
+        console.error('Error al copiar:', err);
+      }
+      document.body.removeChild(ta);
+    }
+
+    // ---------------------------------------------------------
+    // 12. EXPORTAR A EXCEL (.xlsx) Y RESPALDO JSON
+    // ---------------------------------------------------------
+    function exportToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Error: librería de Excel no disponible');
+        return;
+      }
+
+      const hoy = new Date().toISOString().slice(0, 10);
+
+      // Hoja 1: Pedido del día (solo con cantidad o precio)
+      const pedidoRows = state.items
+        .filter(i => parseFloat(i.qty) > 0 || parseFloat(i.boxPrice) > 0)
+        .map(i => ({
+          'Productor': i.producer,
+          'Variedad': i.variety,
+          'Cant. Cajones': parseFloat(i.qty) || 0,
+          'Contenido': parseFloat(i.content) || 0,
+          'Unidad': i.unit,
+          'Precio Cajón ($)': parseFloat(i.boxPrice) || 0,
+          'Subtotal Compra ($)': (parseFloat(i.qty) || 0) * (parseFloat(i.boxPrice) || 0),
+          'Costo x Kg/U ($)': Math.round(calcUnitCost(i)),
+          'Margen (%)': i.margin,
+          'Precio Venta ($)': calcSalePrice(i)
+        }));
+
+      // Si no cargó nada aún, exportar catálogo completo
+      const finalPedidoRows = pedidoRows.length > 0 ? pedidoRows : state.items.map(i => ({
+        'Productor': i.producer,
+        'Variedad': i.variety,
+        'Cant. Cajones': 0,
+        'Contenido': i.content,
+        'Unidad': i.unit,
+        'Precio Cajón ($)': 0,
+        'Subtotal Compra ($)': 0,
+        'Costo x Kg/U ($)': 0,
+        'Margen (%)': i.margin,
+        'Precio Venta ($)': 0
+      }));
+
+      // Hoja 2: Lista de precios al público
+      const preciosRows = state.items
+        .filter(i => calcSalePrice(i) > 0)
+        .sort((a, b) => a.variety.localeCompare(b.variety))
+        .map(i => ({
+          'Variedad': i.variety,
+          'Unidad': i.unit,
+          'Costo Unitario ($)': Math.round(calcUnitCost(i)),
+          'Margen (%)': i.margin,
+          'Precio Venta ($)': calcSalePrice(i)
+        }));
+
+      const wb = XLSX.utils.book_new();
+      const ws1 = XLSX.utils.json_to_sheet(finalPedidoRows);
+      XLSX.utils.book_append_sheet(wb, ws1, 'Pedido y Costos');
+
+      if (preciosRows.length > 0) {
+        const ws2 = XLSX.utils.json_to_sheet(preciosRows);
+        XLSX.utils.book_append_sheet(wb, ws2, 'Lista de Precios');
+      }
+
+      XLSX.writeFile(wb, `LoReal_Pedido_${hoy}.xlsx`);
+      showToast('Archivo Excel descargado');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.items) && Array.isArray(parsed.producers)) {
+            state = parsed;
+            saveState();
+            initUIValues();
+            renderOrders();
+            renderProducersConfig();
+            showToast('Respaldo restaurado correctamente');
+          } else {
+            showToast('Archivo de respaldo inválido');
+          }
+        } catch (err) {
+          showToast('Error al leer el archivo');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // ---------------------------------------------------------
+    // 13. LIMPIEZA DE DÍA Y RESET DE FÁBRICA
+    // ---------------------------------------------------------
+    function openConfirmClearModal() {
+      openConfirmModal(
+        'Comenzar Nuevo Día',
+        'Esto pondrá en 0 todas las cantidades de cajones, pero mantendrá guardados los últimos precios y contenidos UxB/KGxB. ¿Continuar?',
+        () => {
+          state.items.forEach(i => i.qty = 0);
+          saveState();
+          renderOrders();
+          showToast('Cantidades reiniciadas para un nuevo día');
+        }
+      );
+    }
+
+    function openFactoryResetModal() {
+      openConfirmModal(
+        'Restaurar de Fábrica',
+        'Se borrarán todos los precios cargados y productos agregados manualmente, volviendo a los datos originales de tus Excel. ¿Continuar?',
+        () => {
+          state = getInitialState();
+          selectedProducer = 'TODOS';
+          saveState();
+          initUIValues();
+          renderOrders();
+          renderProducersConfig();
+          showToast('Datos originales restaurados');
+        }
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 14. UTILIDADES DE MODALES, TOAST Y SEGURIDAD HTML
+    // ---------------------------------------------------------
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      const btn = document.getElementById('confirmActionBtn');
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+      newBtn.addEventListener('click', () => {
+        closeModal('confirmModal');
+        onConfirm();
+      });
+      openModal('confirmModal');
+    }
+
+    let toastTimeout;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeQuotes(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    // ---------------------------------------------------------
+    // 15. INICIALIZACIÓN
+    // ---------------------------------------------------------
+    function initUIValues() {
+      document.getElementById('globalMarginInput').value = state.globalMargin;
+      document.getElementById('roundingSelect').value = state.rounding;
+
+      const opcionesFecha = { weekday: 'long', day: 'numeric', month: 'long' };
+      const fechaStr = new Date().toLocaleDateString('es-AR', opcionesFecha);
+      document.getElementById('fechaActualLabel').textContent =
+        fechaStr.charAt(0).toUpperCase() + fechaStr.slice(1);
+    }
+
+    window.onload = function() {
+      initUIValues();
+      renderOrders();
+      renderUxbTable();
+    };
+  </script>
+</body>
+</html>
