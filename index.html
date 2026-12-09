@@ -1161,9 +1161,9 @@
     // ---------------------------------------------------------
     function sortCatalogItems() {
       state.items.sort((a, b) => {
-        const prodDiff = state.producers.indexOf(a.producer) - state.producers.indexOf(b.producer);
-        if (prodDiff !== 0) return prodDiff;
-        return String(a.variety || '').localeCompare(String(b.variety || ''), 'es', { sensitivity: 'base' });
+        const varDiff = String(a.variety || '').localeCompare(String(b.variety || ''), 'es', { sensitivity: 'base' });
+        if (varDiff !== 0) return varDiff;
+        return String(a.producer || '').localeCompare(String(b.producer || ''), 'es', { sensitivity: 'base' });
       });
     }
 
@@ -1244,11 +1244,9 @@
         }
         return true;
       }).sort((a, b) => {
-        if (selectedProducer === 'TODOS') {
-          const prodDiff = state.producers.indexOf(a.producer) - state.producers.indexOf(b.producer);
-          if (prodDiff !== 0) return prodDiff;
-        }
-        return String(a.variety || '').localeCompare(String(b.variety || ''), 'es', { sensitivity: 'base' });
+        const varDiff = String(a.variety || '').localeCompare(String(b.variety || ''), 'es', { sensitivity: 'base' });
+        if (varDiff !== 0) return varDiff;
+        return String(a.producer || '').localeCompare(String(b.producer || ''), 'es', { sensitivity: 'base' });
       });
 
       const tbody = document.getElementById('ordersTableBody');
