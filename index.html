@@ -429,18 +429,37 @@
           <div class="flex flex-col justify-between p-4 rounded-xl border border-slate-200 bg-slate-900 text-white space-y-3">
             <div>
               <span class="inline-block text-xs font-bold text-emerald-400 uppercase tracking-wide">GitHub Pages</span>
-              <h3 class="font-bold text-sm mt-0.5">Cargar Excel desde GitHub</h3>
-              <p class="text-xs text-slate-300 mt-1">Lee tu archivo <code>.xlsx</code> subido a la misma carpeta del repositorio en GitHub y sincroniza los nuevos productos en vivo.</p>
+              <h3 class="font-bold text-sm mt-0.5">Sincronizar Excels desde GitHub</h3>
+              <p class="text-xs text-slate-300 mt-1">Lee tus dos archivos <code>.xlsx</code> subidos al repositorio y guarda los cambios permanentemente en la nube.</p>
             </div>
 
             <div class="space-y-2">
-              <input type="text" id="githubExcelFileName" value="PEDIDO VERDULERIA.xlsx"
-                class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-100 placeholder-slate-400 focus:border-loreal-500 focus:outline-none"
-                placeholder="Nombre exacto del .xlsx en GitHub" />
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">Excel de Pedidos / Productores</label>
+                <input type="text" id="githubOrdersFileName" value="PEDIDO VERDULERIA.xlsx"
+                  onchange="saveGithubFileNames()"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-100 placeholder-slate-400 focus:border-loreal-500 focus:outline-none"
+                  placeholder="PEDIDO VERDULERIA.xlsx" />
+              </div>
 
-              <button onclick="syncExcelFromGitHub()" class="w-full px-3 py-2 rounded-lg bg-loreal-500 hover:bg-loreal-600 text-white text-xs font-bold transition">
-                Sincronizar Excel desde GitHub
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-400 uppercase mb-0.5">Excel de Pesos UxB / KGxB</label>
+                <input type="text" id="githubUxbFileName" value="VERDULERIA UXB KGXB.xlsx"
+                  onchange="saveGithubFileNames()"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-100 placeholder-slate-400 focus:border-loreal-500 focus:outline-none"
+                  placeholder="VERDULERIA UXB KGXB.xlsx" />
+              </div>
+
+              <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none pt-0.5">
+                <input type="checkbox" id="applyUxbToExistingCheck" checked class="w-3.5 h-3.5 rounded border-slate-600 text-loreal-500 focus:ring-loreal-500" />
+                <span>Aplicar nuevos pesos UxB a productos ya cargados</span>
+              </label>
+
+              <button onclick="syncAllExcelsFromGitHub()" class="w-full px-3 py-2 rounded-lg bg-loreal-500 hover:bg-loreal-600 text-white text-xs font-bold transition">
+                Sincronizar ambos Excels desde GitHub
               </button>
+
+              <div id="githubSyncLog" class="hidden text-[11px] leading-snug rounded-lg bg-slate-800/90 border border-slate-700 p-2 text-slate-200 space-y-1"></div>
 
               <button onclick="syncFromGitHub()" class="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition">
                 Sincronizar respaldo JSON (opcional)
@@ -1953,15 +1972,109 @@
     // ---------------------------------------------------------
     // 12B. IMPORTAR EXCELS (.xlsx) Y SINCRONIZAR DESDE GITHUB
     // ---------------------------------------------------------
-    function parseContentString(raw) {
+    function normalizeText(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+    }
+
+    function parseContentString(raw, fallbackUnit) {
       const str = String(raw || '').trim().toUpperCase().replace(',', '.');
-      const match = str.match(/(\d+(?:\.\d+)?)\s*(KG|U|UNID|ATADO)?/);
+      const match = str.match(/(\d+(?:\.\d+)?)\s*(KG|U|UNID|UNIDADES|ATADO|AT)?/);
       if (!match) return null;
       const num = parseFloat(match[1]);
+      if (isNaN(num) || num <= 0) return null;
+
       let unit = 'KG';
-      if (match[2] === 'U' || match[2] === 'UNID') unit = 'U';
-      if (match[2] === 'ATADO') unit = 'ATADO';
+      const unitToken = match[2] || String(fallbackUnit || '').trim().toUpperCase();
+      if (unitToken === 'U' || unitToken === 'UNID' || unitToken === 'UNIDADES') unit = 'U';
+      else if (unitToken === 'ATADO' || unitToken === 'AT') unit = 'ATADO';
+      else if (unitToken === 'KG' || unitToken === 'KGS' || unitToken === 'KILOS') unit = 'KG';
       return { content: num, unit };
+    }
+
+    function findUxbMatchForVariety(variety) {
+      const normVar = normalizeText(variety);
+      if (!normVar) return null;
+
+      // 1. Coincidencia exacta sin tildes
+      let match = state.uxbReference.find(r => normalizeText(r.desc) === normVar);
+      if (match) return match;
+
+      // 2. Coincidencia parcial priorizando la descripción más específica (más larga)
+      const sortedRef = [...state.uxbReference].sort((a, b) => b.desc.length - a.desc.length);
+      match = sortedRef.find(r => {
+        const normRef = normalizeText(r.desc);
+        return normRef.length >= 3 && (normVar.includes(normRef) || normRef.includes(normVar));
+      });
+      return match || null;
+    }
+
+    // Función compartida para leer cualquier Excel de UxB / KGxB (local o desde GitHub)
+    function parseUxbWorkbook(wb, applyToExisting = true) {
+      let updated = 0;
+      let added = 0;
+      let itemsSynced = 0;
+
+      wb.SheetNames.forEach(sheetName => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
+        rows.forEach(row => {
+          if (!row || row.length < 2) return;
+
+          // Soporta una o varias tablas en paralelo dentro de la misma hoja
+          for (let col = 0; col < row.length - 1; col++) {
+            const rawDesc = String(row[col] || '').trim();
+            if (!rawDesc || /^\d+([.,]\d+)?$/.test(rawDesc)) continue;
+
+            const descNorm = normalizeText(rawDesc);
+            if (
+              descNorm.includes('descripc') ||
+              descNorm === 'producto' ||
+              descNorm === 'productos' ||
+              descNorm === 'variedad' ||
+              descNorm === 'uxb' ||
+              descNorm === 'kgxb'
+            ) {
+              continue;
+            }
+
+            const parsed = parseContentString(row[col + 1], row[col + 2]);
+            if (!parsed) continue;
+
+            const descUpper = rawDesc.toUpperCase();
+            const idx = state.uxbReference.findIndex(r => normalizeText(r.desc) === descNorm);
+            if (idx >= 0) {
+              if (state.uxbReference[idx].content !== parsed.content || state.uxbReference[idx].unit !== parsed.unit) {
+                state.uxbReference[idx].content = parsed.content;
+                state.uxbReference[idx].unit = parsed.unit;
+                updated++;
+              }
+            } else {
+              state.uxbReference.push({ desc: descUpper, content: parsed.content, unit: parsed.unit });
+              added++;
+            }
+
+            // Avanzar columna extra si se leyó el valor
+            col++;
+          }
+        });
+      });
+
+      // Aplicar los pesos actualizados a los productos que ya están en la lista de pedidos
+      if (applyToExisting) {
+        state.items.forEach(item => {
+          const match = findUxbMatchForVariety(item.variety);
+          if (match && (item.content !== match.content || item.unit !== match.unit)) {
+            item.content = match.content;
+            item.unit = match.unit;
+            itemsSynced++;
+          }
+        });
+      }
+
+      return { added, updated, itemsSynced };
     }
 
     function importUxbExcel(event) {
@@ -1971,32 +2084,14 @@
       reader.onload = function(e) {
         try {
           const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-          let updated = 0;
-          let added = 0;
-
-          wb.SheetNames.forEach(sheetName => {
-            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
-            rows.forEach(row => {
-              if (!row || row.length < 2) return;
-              const desc = String(row[0] || '').trim().toUpperCase();
-              const parsed = parseContentString(row[1]);
-              if (!desc || desc.includes('DESCRIPC') || desc.includes('PRODUCTO') || !parsed) return;
-
-              const idx = state.uxbReference.findIndex(r => r.desc.toUpperCase() === desc);
-              if (idx >= 0) {
-                state.uxbReference[idx].content = parsed.content;
-                state.uxbReference[idx].unit = parsed.unit;
-                updated++;
-              } else {
-                state.uxbReference.push({ desc, content: parsed.content, unit: parsed.unit });
-                added++;
-              }
-            });
-          });
+          const applyExisting = document.getElementById('applyUxbToExistingCheck')?.checked !== false;
+          const { added, updated, itemsSynced } = parseUxbWorkbook(wb, applyExisting);
 
           saveState();
+          if (currentUser && cloudDocRef) pushStateToCloud();
           renderUxbTable();
-          showToast(`UxB importado: ${added} nuevos, ${updated} actualizados`);
+          renderOrders();
+          showToast(`UxB importado: +${added} nuevos, ${updated} actualizados${itemsSynced > 0 ? ` (${itemsSynced} prod. ajustados)` : ''}`);
         } catch (err) {
           console.error(err);
           showToast('No se pudo leer el Excel de UxB');
@@ -2086,10 +2181,7 @@
             );
 
             if (!exists) {
-              const uxbMatch = state.uxbReference.find(r =>
-                variety.toUpperCase().includes(r.desc.toUpperCase()) ||
-                r.desc.toUpperCase().includes(variety.toUpperCase())
-              );
+              const uxbMatch = findUxbMatchForVariety(variety);
               state.items.push({
                 id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
                 producer: canonicalProd,
@@ -2137,43 +2229,111 @@
       event.target.value = '';
     }
 
-    async function syncExcelFromGitHub() {
+    function saveGithubFileNames() {
+      try {
+        const ordersName = document.getElementById('githubOrdersFileName')?.value.trim();
+        const uxbName = document.getElementById('githubUxbFileName')?.value.trim();
+        if (ordersName) localStorage.setItem('loreal_gh_orders_file', ordersName);
+        if (uxbName) localStorage.setItem('loreal_gh_uxb_file', uxbName);
+      } catch (e) {}
+    }
+
+    function loadGithubFileNames() {
+      try {
+        const savedOrders = localStorage.getItem('loreal_gh_orders_file');
+        const savedUxb = localStorage.getItem('loreal_gh_uxb_file');
+        const ordersInput = document.getElementById('githubOrdersFileName');
+        const uxbInput = document.getElementById('githubUxbFileName');
+        if (savedOrders && ordersInput) ordersInput.value = savedOrders;
+        if (savedUxb && uxbInput) uxbInput.value = savedUxb;
+      } catch (e) {}
+    }
+
+    async function fetchGithubWorkbook(fileName) {
+      const url = encodeURI('./' + fileName) + '?t=' + Date.now();
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`No encontrado (${res.status})`);
+      }
+      const buffer = await res.arrayBuffer();
+      return XLSX.read(new Uint8Array(buffer), { type: 'array' });
+    }
+
+    async function syncAllExcelsFromGitHub() {
       if (typeof XLSX === 'undefined') {
         showToast('Error: librería de Excel no disponible');
         return;
       }
 
-      const inputEl = document.getElementById('githubExcelFileName');
-      const fileName = (inputEl ? inputEl.value.trim() : '') || 'PEDIDO VERDULERIA.xlsx';
+      const logEl = document.getElementById('githubSyncLog');
+      const showLog = (lines) => {
+        if (!logEl) return;
+        logEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+        logEl.classList.remove('hidden');
+      };
 
-      try {
-        showToast(`Buscando "${fileName}" en GitHub...`);
-        const url = encodeURI('./' + fileName) + '?t=' + Date.now();
-        const res = await fetch(url, { cache: 'no-store' });
-
-        if (!res.ok) {
-          showToast(`No se encontró "${fileName}" en GitHub (revisá mayúsculas/minúsculas)`);
-          return;
-        }
-
-        const buffer = await res.arrayBuffer();
-        const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
-        const { added, addedProducers } = parseOrdersWorkbook(wb);
-
-        saveState();
-        if (currentUser && cloudDocRef) await pushStateToCloud();
-        renderOrders();
-        renderProducersConfig();
-
-        if (added > 0 || addedProducers > 0) {
-          showToast(`GitHub actualizado: +${added} productos${addedProducers > 0 ? `, +${addedProducers} productores` : ''}`);
-        } else {
-          showToast('Conectado a GitHub: el catálogo ya estaba al día');
-        }
-      } catch (err) {
-        console.error('Error sincronizando Excel desde GitHub:', err);
-        showToast('No se pudo leer el Excel desde GitHub');
+      // Aviso claro si abrieron el archivo desde la carpeta de la PC en vez de GitHub Pages
+      if (window.location.protocol === 'file:') {
+        showLog([
+          '⚠️ Estás abriendo el archivo local desde tu compu.',
+          'Para sincronizar desde GitHub abrí tu link de <strong>GitHub Pages (https://...)</strong> o usá las Opciones 1 y 2.'
+        ]);
+        showToast('Abrí el link de GitHub Pages para sincronizar desde GitHub');
+        return;
       }
+
+      saveGithubFileNames();
+      const uxbFile = (document.getElementById('githubUxbFileName')?.value.trim()) || 'VERDULERIA UXB KGXB.xlsx';
+      const ordersFile = (document.getElementById('githubOrdersFileName')?.value.trim()) || 'PEDIDO VERDULERIA.xlsx';
+      const applyExisting = document.getElementById('applyUxbToExistingCheck')?.checked !== false;
+
+      const logs = [];
+      let anySuccess = false;
+      let totalChanges = 0;
+
+      showLog(['⏳ Descargando Excels desde GitHub...']);
+
+      // 1. Primero sincronizar UxB / KGxB para que los productos nuevos tomen los pesos actualizados
+      try {
+        const uxbWb = await fetchGithubWorkbook(uxbFile);
+        const { added, updated, itemsSynced } = parseUxbWorkbook(uxbWb, applyExisting);
+        anySuccess = true;
+        totalChanges += added + updated + itemsSynced;
+        logs.push(`✅ <strong>UxB:</strong> +${added} nuevos, ${updated} modif.${itemsSynced > 0 ? `, ${itemsSynced} prod. ajustados` : ''}`);
+      } catch (err) {
+        console.warn('Error UxB GitHub:', err);
+        logs.push(`❌ <strong>${escapeHTML(uxbFile)}:</strong> ${escapeHTML(err.message)}`);
+      }
+
+      // 2. Luego sincronizar Pedidos / Productores
+      try {
+        const ordersWb = await fetchGithubWorkbook(ordersFile);
+        const { added, addedProducers } = parseOrdersWorkbook(ordersWb);
+        anySuccess = true;
+        totalChanges += added + addedProducers;
+        logs.push(`✅ <strong>Pedidos:</strong> +${added} productos${addedProducers > 0 ? `, +${addedProducers} productores` : ''}`);
+      } catch (err) {
+        console.warn('Error Pedidos GitHub:', err);
+        logs.push(`❌ <strong>${escapeHTML(ordersFile)}:</strong> ${escapeHTML(err.message)}`);
+      }
+
+      if (anySuccess) {
+        saveState();
+        if (currentUser && cloudDocRef) {
+          await pushStateToCloud();
+          logs.push('☁️ Guardado permanentemente en la nube (compu y celular).');
+        }
+        renderUxbTable();
+        renderOrders();
+        renderPriceList();
+        renderProducersConfig();
+        showToast(totalChanges > 0 ? 'Excels de GitHub sincronizados en la nube' : 'Excels revisados: todo ya estaba al día');
+      } else {
+        logs.push('Revisá que los nombres en GitHub coincidan exactamente (mayúsculas y espacios).');
+        showToast('No se pudieron descargar los Excels de GitHub');
+      }
+
+      showLog(logs);
     }
 
     async function syncFromGitHub() {
@@ -2421,6 +2581,7 @@
 
     window.onload = function() {
       initUIValues();
+      loadGithubFileNames();
       renderOrders();
       renderUxbTable();
       initCloudSync();
