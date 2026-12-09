@@ -394,7 +394,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-bold text-slate-900">Actualizar desde Excel (.xlsx) o GitHub</h2>
-            <p class="text-xs text-slate-500">Subí tus planillas actualizadas para renovar productos o pesos UxB sin tocar código, o sincronizá directamente tu archivo Excel subido a GitHub.</p>
+            <p class="text-xs text-slate-500">Subí tus planillas actualizadas para renovar productos o pesos UxB sin tocar código, o sincronizá directamente tus archivos Excel subidos a GitHub.</p>
           </div>
         </div>
 
@@ -882,6 +882,8 @@
     }
 
     // Estado global en memoria
+    const STORAGE_KEY = 'verduleria_lo_real_state_v2';
+    const GITHUB_FILES_KEY = 'verduleria_lo_real_github_files_v1';
     let state = loadState();
     let selectedProducer = 'TODOS';
     let currentTab = 'pedidos';
@@ -889,8 +891,6 @@
     // ---------------------------------------------------------
     // 3. PERSISTENCIA Y SINCRONIZACIÓN EN TIEMPO REAL
     // ---------------------------------------------------------
-    const STORAGE_KEY = 'verduleria_lo_real_state_v2';
-
     function loadState() {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
@@ -909,7 +909,7 @@
       return getInitialState();
     }
 
-    function saveState() {
+    function saveState(immediateCloud = false) {
       // Guardar copia local inmediata en el dispositivo
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -917,13 +917,17 @@
         console.warn('No se pudo guardar en localStorage:', e);
       }
 
-      // Enviar cambios a la nube con una breve pausa para no saturar al escribir
+      // Enviar cambios a la nube
       if (!currentUser || !cloudDocRef) return;
       updateSyncBadge('saving', 'Guardando...');
       clearTimeout(syncSaveTimer);
-      syncSaveTimer = setTimeout(() => {
+      if (immediateCloud) {
         pushStateToCloud();
-      }, 400);
+      } else {
+        syncSaveTimer = setTimeout(() => {
+          pushStateToCloud();
+        }, 400);
+      }
     }
 
     async function pushStateToCloud() {
@@ -1000,7 +1004,7 @@
         auth = fb.getAuth(app);
         db = fb.getFirestore(app);
 
-        // Regla obligatoria: autenticar antes de escuchar o escribir datos
+        // Autenticar antes de escuchar o escribir datos
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           const cred = await fb.signInWithCustomToken(auth, __initial_auth_token);
           currentUser = cred.user;
@@ -1033,6 +1037,7 @@
                   items: remote.items,
                   uxbReference: remote.uxbReference
                 };
+                sortCatalogItems();
                 initUIValues();
                 if (currentTab === 'pedidos') renderOrders();
                 if (currentTab === 'precios') renderPriceList();
@@ -1152,8 +1157,16 @@
     }
 
     // ---------------------------------------------------------
-    // 5. RENDER DE PRODUCTORES Y PEDIDOS
+    // 5. RENDER DE PRODUCTORES Y PEDIDOS (ORDEN A-Z)
     // ---------------------------------------------------------
+    function sortCatalogItems() {
+      state.items.sort((a, b) => {
+        const prodDiff = state.producers.indexOf(a.producer) - state.producers.indexOf(b.producer);
+        if (prodDiff !== 0) return prodDiff;
+        return String(a.variety || '').localeCompare(String(b.variety || ''), 'es', { sensitivity: 'base' });
+      });
+    }
+
     function renderProducerPills() {
       const container = document.getElementById('producerPills');
       if (!container) return;
@@ -1193,10 +1206,12 @@
 
       // Mostrar botón de copiar WhatsApp del productor actual si hay uno seleccionado
       const copyBtn = document.getElementById('copyCurrentProducerBtn');
-      if (selectedProducer !== 'TODOS') {
-        copyBtn.classList.remove('hidden');
-      } else {
-        copyBtn.classList.add('hidden');
+      if (copyBtn) {
+        if (selectedProducer !== 'TODOS') {
+          copyBtn.classList.remove('hidden');
+        } else {
+          copyBtn.classList.add('hidden');
+        }
       }
     }
 
@@ -1228,6 +1243,12 @@
           if (!matchVar && !matchProd) return false;
         }
         return true;
+      }).sort((a, b) => {
+        if (selectedProducer === 'TODOS') {
+          const prodDiff = state.producers.indexOf(a.producer) - state.producers.indexOf(b.producer);
+          if (prodDiff !== 0) return prodDiff;
+        }
+        return String(a.variety || '').localeCompare(String(b.variety || ''), 'es', { sensitivity: 'base' });
       });
 
       const tbody = document.getElementById('ordersTableBody');
@@ -1443,12 +1464,10 @@
     // 6. ACTUALIZACIÓN EN VIVO DE CANTIDADES, PRECIOS Y MARGEN
     // ---------------------------------------------------------
     function onMobileInputFocus(inputEl, id) {
-      // Seleccionar el contenido para reemplazar rápido sin tener que borrar dígito por dígito
       setTimeout(() => {
         try { inputEl.select(); } catch (e) {}
       }, 10);
 
-      // Ocultar otras barras de confirmación abiertas
       document.querySelectorAll('[id^="mob-confirm-"]').forEach(el => {
         if (el.id !== 'mob-confirm-' + id) el.classList.add('hidden');
       });
@@ -1464,7 +1483,6 @@
     }
 
     function onMobileInputBlur(id) {
-      // Pequeña pausa para permitir pasar de un campo a otro dentro de la misma tarjeta sin parpadeo
       setTimeout(() => {
         const card = document.getElementById('mob-' + id);
         if (!card) return;
@@ -1527,7 +1545,6 @@
       updateKPIs();
       renderProducerPills();
 
-      // Actualizar celdas calculadas sin perder foco del input
       const cost = calcUnitCost(item);
       const sale = calcSalePrice(item);
       const qty = parseFloat(item.qty) || 0;
@@ -1583,7 +1600,7 @@
       const pricedItems = state.items
         .filter(i => calcSalePrice(i) > 0)
         .filter(i => !q || i.variety.toLowerCase().includes(q) || i.producer.toLowerCase().includes(q))
-        .sort((a, b) => a.variety.localeCompare(b.variety));
+        .sort((a, b) => a.variety.localeCompare(b.variety, 'es', { sensitivity: 'base' }));
 
       const tbody = document.getElementById('priceListBody');
       const empty = document.getElementById('emptyPricesState');
@@ -1619,7 +1636,7 @@
     // ---------------------------------------------------------
     function renderUxbTable() {
       const q = document.getElementById('searchUxbInput').value.trim().toLowerCase();
-      const sorted = [...state.uxbReference].sort((a, b) => a.desc.localeCompare(b.desc));
+      const sorted = [...state.uxbReference].sort((a, b) => a.desc.localeCompare(b.desc, 'es', { sensitivity: 'base' }));
       const filtered = sorted.filter(r => r.desc.toLowerCase().includes(q));
       const grid = document.getElementById('uxbGrid');
 
@@ -1783,8 +1800,8 @@
     }
 
     function autoFillFromUxb() {
-      const val = document.getElementById('newProdName').value.trim().toLowerCase();
-      const match = state.uxbReference.find(r => r.desc.toLowerCase() === val);
+      const val = document.getElementById('newProdName').value.trim();
+      const match = findUxbMatch(val);
       if (match) {
         document.getElementById('newProdContent').value = match.content;
         document.getElementById('newProdUnit').value = match.unit;
@@ -1800,7 +1817,7 @@
 
       if (!variety) return;
 
-      state.items.unshift({
+      state.items.push({
         id: 'item_' + Date.now(),
         producer,
         variety,
@@ -1811,6 +1828,7 @@
         margin: state.globalMargin
       });
 
+      sortCatalogItems();
       saveState();
       closeModal('addProductModal');
       renderOrders();
@@ -1955,7 +1973,9 @@
     }
 
     function copyPriceListWhatsApp() {
-      const items = state.items.filter(i => calcSalePrice(i) > 0).sort((a, b) => a.variety.localeCompare(b.variety));
+      const items = state.items
+        .filter(i => calcSalePrice(i) > 0)
+        .sort((a, b) => a.variety.localeCompare(b.variety, 'es', { sensitivity: 'base' }));
       if (items.length === 0) {
         showToast('No hay precios cargados para copiar');
         return;
@@ -1969,82 +1989,105 @@
       showToast('Lista de precios copiada para WhatsApp');
     }
 
+    function copyToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {
+        console.error('Error al copiar:', err);
+      }
+      document.body.removeChild(ta);
+    }
+
     // ---------------------------------------------------------
-    // 12B. IMPORTAR EXCELS (.xlsx) Y SINCRONIZAR DESDE GITHUB
+    // 12. IMPORTAR EXCELS (.xlsx) Y SINCRONIZAR DESDE GITHUB
     // ---------------------------------------------------------
     function normalizeText(str) {
       return String(str || '')
+        .trim()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
-        .trim()
-        .toLowerCase();
+        .toUpperCase();
     }
 
-    function parseContentString(raw, fallbackUnit) {
+    function parseContentString(raw) {
       const str = String(raw || '').trim().toUpperCase().replace(',', '.');
-      const match = str.match(/(\d+(?:\.\d+)?)\s*(KG|U|UNID|UNIDADES|ATADO|AT)?/);
+      const match = str.match(/(\d+(?:\.\d+)?)\s*(KG|KGS|KILO|KILOS|U|UN|UNID|UNIDADES|AT|ATADO|ATADOS)?/);
       if (!match) return null;
       const num = parseFloat(match[1]);
       if (isNaN(num) || num <= 0) return null;
-
       let unit = 'KG';
-      const unitToken = match[2] || String(fallbackUnit || '').trim().toUpperCase();
-      if (unitToken === 'U' || unitToken === 'UNID' || unitToken === 'UNIDADES') unit = 'U';
-      else if (unitToken === 'ATADO' || unitToken === 'AT') unit = 'ATADO';
-      else if (unitToken === 'KG' || unitToken === 'KGS' || unitToken === 'KILOS') unit = 'KG';
+      const u = match[2] || '';
+      if (u === 'U' || u === 'UN' || u === 'UNID' || u === 'UNIDADES') unit = 'U';
+      if (u === 'AT' || u === 'ATADO' || u === 'ATADOS') unit = 'ATADO';
       return { content: num, unit };
     }
 
-    function findUxbMatchForVariety(variety) {
+    function findUxbMatch(variety) {
       const normVar = normalizeText(variety);
       if (!normVar) return null;
 
-      // 1. Coincidencia exacta sin tildes
+      // 1. Coincidencia exacta
       let match = state.uxbReference.find(r => normalizeText(r.desc) === normVar);
       if (match) return match;
 
-      // 2. Coincidencia parcial priorizando la descripción más específica (más larga)
-      const sortedRef = [...state.uxbReference].sort((a, b) => b.desc.length - a.desc.length);
-      match = sortedRef.find(r => {
-        const normRef = normalizeText(r.desc);
-        return normRef.length >= 3 && (normVar.includes(normRef) || normRef.includes(normVar));
-      });
-      return match || null;
+      // 2. Coincidencia parcial (preferir la descripción más larga que coincida)
+      const candidates = state.uxbReference
+        .filter(r => {
+          const normDesc = normalizeText(r.desc);
+          return normDesc.length >= 3 && (normVar.includes(normDesc) || normDesc.includes(normVar));
+        })
+        .sort((a, b) => b.desc.length - a.desc.length);
+
+      return candidates[0] || null;
     }
 
-    // Función compartida para leer cualquier Excel de UxB / KGxB (local o desde GitHub)
-    function parseUxbWorkbook(wb, applyToExisting = true) {
+    function saveGithubFileNames() {
+      const ordersInput = document.getElementById('githubOrdersFileName');
+      const uxbInput = document.getElementById('githubUxbFileName');
+      try {
+        localStorage.setItem(GITHUB_FILES_KEY, JSON.stringify({
+          ordersFile: ordersInput ? ordersInput.value.trim() : 'PEDIDO VERDULERIA.xlsx',
+          uxbFile: uxbInput ? uxbInput.value.trim() : 'VERDULERIA UXB KGXB.xlsx'
+        }));
+      } catch (e) {}
+    }
+
+    function loadGithubFileNames() {
+      try {
+        const saved = localStorage.getItem(GITHUB_FILES_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const ordersInput = document.getElementById('githubOrdersFileName');
+          const uxbInput = document.getElementById('githubUxbFileName');
+          if (ordersInput && parsed.ordersFile) ordersInput.value = parsed.ordersFile;
+          if (uxbInput && parsed.uxbFile) uxbInput.value = parsed.uxbFile;
+        }
+      } catch (e) {}
+    }
+
+    function processUxbWorkbook(wb, applyToExisting = false) {
       let updated = 0;
       let added = 0;
-      let itemsSynced = 0;
+      let updatedItems = 0;
 
       wb.SheetNames.forEach(sheetName => {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
         rows.forEach(row => {
           if (!row || row.length < 2) return;
+          // Recorrer pares de columnas por si la hoja tiene varias columnas lado a lado
+          for (let c = 0; c < row.length - 1; c++) {
+            const desc = String(row[c] || '').trim().toUpperCase();
+            const parsed = parseContentString(row[c + 1]);
+            if (!desc || desc.length < 2 || !parsed) continue;
+            if (desc.includes('DESCRIPC') || desc.includes('PRODUCTO') || desc.includes('VARIEDAD') || /^\d/.test(desc)) continue;
 
-          // Soporta una o varias tablas en paralelo dentro de la misma hoja
-          for (let col = 0; col < row.length - 1; col++) {
-            const rawDesc = String(row[col] || '').trim();
-            if (!rawDesc || /^\d+([.,]\d+)?$/.test(rawDesc)) continue;
-
-            const descNorm = normalizeText(rawDesc);
-            if (
-              descNorm.includes('descripc') ||
-              descNorm === 'producto' ||
-              descNorm === 'productos' ||
-              descNorm === 'variedad' ||
-              descNorm === 'uxb' ||
-              descNorm === 'kgxb'
-            ) {
-              continue;
-            }
-
-            const parsed = parseContentString(row[col + 1], row[col + 2]);
-            if (!parsed) continue;
-
-            const descUpper = rawDesc.toUpperCase();
-            const idx = state.uxbReference.findIndex(r => normalizeText(r.desc) === descNorm);
+            const idx = state.uxbReference.findIndex(r => normalizeText(r.desc) === normalizeText(desc));
             if (idx >= 0) {
               if (state.uxbReference[idx].content !== parsed.content || state.uxbReference[idx].unit !== parsed.unit) {
                 state.uxbReference[idx].content = parsed.content;
@@ -2052,139 +2095,90 @@
                 updated++;
               }
             } else {
-              state.uxbReference.push({ desc: descUpper, content: parsed.content, unit: parsed.unit });
+              state.uxbReference.push({ desc, content: parsed.content, unit: parsed.unit });
               added++;
             }
-
-            // Avanzar columna extra si se leyó el valor
-            col++;
           }
         });
       });
 
-      // Aplicar los pesos actualizados a los productos que ya están en la lista de pedidos
+      // Aplicar los nuevos pesos a los productos ya cargados si está tildada la opción
       if (applyToExisting) {
         state.items.forEach(item => {
-          const match = findUxbMatchForVariety(item.variety);
+          const match = findUxbMatch(item.variety);
           if (match && (item.content !== match.content || item.unit !== match.unit)) {
             item.content = match.content;
             item.unit = match.unit;
-            itemsSynced++;
+            updatedItems++;
           }
         });
       }
 
-      return { added, updated, itemsSynced };
+      return { added, updated, updatedItems };
     }
 
-    function importUxbExcel(event) {
-      const file = event.target.files[0];
-      if (!file || typeof XLSX === 'undefined') return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        try {
-          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-          const applyExisting = document.getElementById('applyUxbToExistingCheck')?.checked !== false;
-          const { added, updated, itemsSynced } = parseUxbWorkbook(wb, applyExisting);
-
-          saveState();
-          if (currentUser && cloudDocRef) pushStateToCloud();
-          renderUxbTable();
-          renderOrders();
-          showToast(`UxB importado: +${added} nuevos, ${updated} actualizados${itemsSynced > 0 ? ` (${itemsSynced} prod. ajustados)` : ''}`);
-        } catch (err) {
-          console.error(err);
-          showToast('No se pudo leer el Excel de UxB');
-        }
-      };
-      reader.readAsArrayBuffer(file);
-      event.target.value = '';
-    }
-
-    // Función compartida para leer cualquier Excel de pedidos (local o desde GitHub)
-    function parseOrdersWorkbook(wb) {
+    function processOrdersWorkbook(wb) {
       let added = 0;
       let addedProducers = 0;
 
       wb.SheetNames.forEach(sheetName => {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
         let colPairs = [];
-        const lastProdByCol = {};
+        const lastProducerByPair = {};
 
         rows.forEach(row => {
-          if (!row || row.every(c => c === undefined || c === null || String(c).trim() === '')) {
-            // Fila vacía: reiniciar memoria de celdas combinadas
-            Object.keys(lastProdByCol).forEach(k => delete lastProdByCol[k]);
-            return;
-          }
+          if (!row) return;
 
           // Detectar encabezados "Productor" y "Variedad"
           const foundHeaders = [];
           row.forEach((cell, idx) => {
-            const txt = String(cell || '').trim().toLowerCase();
-            if (txt === 'productor' || txt === 'productores') {
-              let varCol = idx + 1;
-              const next1 = String(row[idx + 1] || '').trim().toLowerCase();
-              const next2 = String(row[idx + 2] || '').trim().toLowerCase();
-              if (next1.includes('variedad') || next1.includes('producto') || next1.includes('articulo')) {
-                varCol = idx + 1;
-              } else if (next2.includes('variedad') || next2.includes('producto') || next2.includes('articulo')) {
-                varCol = idx + 2;
-              }
-              foundHeaders.push({ prodCol: idx, varCol });
+            const txt = normalizeText(cell);
+            if (txt === 'PRODUCTOR') {
+              foundHeaders.push({ prodCol: idx, varCol: idx + 1 });
             }
           });
 
           if (foundHeaders.length > 0) {
             colPairs = foundHeaders;
-            Object.keys(lastProdByCol).forEach(k => delete lastProdByCol[k]);
+            foundHeaders.forEach((_, pIdx) => {
+              lastProducerByPair[pIdx] = '';
+            });
             return;
           }
 
-          // Leer filas de productos según los bloques detectados
-          colPairs.forEach(pair => {
-            let rawProd = String(row[pair.prodCol] || '').trim();
+          // Leer filas bajo cada par de columnas detectado
+          colPairs.forEach((pair, pIdx) => {
+            let prod = String(row[pair.prodCol] || '').trim();
             const variety = String(row[pair.varCol] || '').trim();
 
-            if (rawProd) {
-              lastProdByCol[pair.prodCol] = rawProd;
-            } else if (variety && lastProdByCol[pair.prodCol]) {
-              // Soporta celdas combinadas o productor escrito solo en la primera fila
-              rawProd = lastProdByCol[pair.prodCol];
+            if (prod && normalizeText(prod) !== 'PRODUCTOR') {
+              lastProducerByPair[pIdx] = prod;
+            } else if (!prod && variety && lastProducerByPair[pIdx]) {
+              // Soporta celdas combinadas o productores escritos solo en la primera fila
+              prod = lastProducerByPair[pIdx];
             }
 
-            if (!rawProd || !variety) return;
+            if (!prod || !variety) return;
+            if (normalizeText(prod) === 'PRODUCTOR' || normalizeText(variety) === 'VARIEDAD') return;
 
-            const prodLower = rawProd.toLowerCase();
-            const varLower = variety.toLowerCase();
-            if (
-              prodLower === 'productor' ||
-              varLower === 'variedad' ||
-              varLower === 'producto' ||
-              prodLower.startsWith('total') ||
-              varLower.startsWith('total')
-            ) {
-              return;
-            }
-
-            // Reutilizar el nombre exacto si el productor ya existe (sin duplicar por mayúsculas)
-            let canonicalProd = state.producers.find(p => p.trim().toLowerCase() === prodLower);
-            if (!canonicalProd) {
-              canonicalProd = rawProd;
-              state.producers.push(canonicalProd);
+            // Normalizar nombre de productor si ya existe con distinta capitalización
+            const existingProd = state.producers.find(p => normalizeText(p) === normalizeText(prod));
+            const finalProd = existingProd || prod;
+            if (!existingProd) {
+              state.producers.push(finalProd);
               addedProducers++;
             }
 
             const exists = state.items.some(i =>
-              i.producer.trim().toLowerCase() === prodLower &&
-              i.variety.trim().toLowerCase() === varLower
+              normalizeText(i.producer) === normalizeText(finalProd) &&
+              normalizeText(i.variety) === normalizeText(variety)
             );
 
             if (!exists) {
-              const uxbMatch = findUxbMatchForVariety(variety);
+              const uxbMatch = findUxbMatch(variety);
               state.items.push({
                 id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                producer: canonicalProd,
+                producer: finalProd,
                 variety: variety,
                 qty: 0,
                 content: uxbMatch ? uxbMatch.content : 10,
@@ -2198,7 +2192,31 @@
         });
       });
 
+      sortCatalogItems();
       return { added, addedProducers };
+    }
+
+    function importUxbExcel(event) {
+      const file = event.target.files[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const applyExisting = document.getElementById('applyUxbToExistingCheck')?.checked ?? true;
+          const res = processUxbWorkbook(wb, applyExisting);
+
+          saveState(true);
+          renderUxbTable();
+          renderOrders();
+          showToast(`UxB importado: ${res.added} nuevos, ${res.updated} actualizados`);
+        } catch (err) {
+          console.error(err);
+          showToast('No se pudo leer el Excel de UxB');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
     }
 
     function importOrdersExcel(event) {
@@ -2208,18 +2226,12 @@
       reader.onload = function(e) {
         try {
           const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-          const { added, addedProducers } = parseOrdersWorkbook(wb);
+          const res = processOrdersWorkbook(wb);
 
-          saveState();
-          if (currentUser && cloudDocRef) pushStateToCloud();
+          saveState(true);
           renderOrders();
           renderProducersConfig();
-
-          if (added > 0 || addedProducers > 0) {
-            showToast(`Excel cargado: +${added} productos${addedProducers > 0 ? `, +${addedProducers} productores` : ''}`);
-          } else {
-            showToast('El catálogo ya tenía todos los productos de ese Excel');
-          }
+          showToast(res.added > 0 ? `Se agregaron ${res.added} productos desde el Excel` : 'Catálogo ya estaba al día');
         } catch (err) {
           console.error(err);
           showToast('Error al leer el Excel de pedidos');
@@ -2229,108 +2241,87 @@
       event.target.value = '';
     }
 
-    function saveGithubFileNames() {
-      try {
-        const ordersName = document.getElementById('githubOrdersFileName')?.value.trim();
-        const uxbName = document.getElementById('githubUxbFileName')?.value.trim();
-        if (ordersName) localStorage.setItem('loreal_gh_orders_file', ordersName);
-        if (uxbName) localStorage.setItem('loreal_gh_uxb_file', uxbName);
-      } catch (e) {}
-    }
-
-    function loadGithubFileNames() {
-      try {
-        const savedOrders = localStorage.getItem('loreal_gh_orders_file');
-        const savedUxb = localStorage.getItem('loreal_gh_uxb_file');
-        const ordersInput = document.getElementById('githubOrdersFileName');
-        const uxbInput = document.getElementById('githubUxbFileName');
-        if (savedOrders && ordersInput) ordersInput.value = savedOrders;
-        if (savedUxb && uxbInput) uxbInput.value = savedUxb;
-      } catch (e) {}
-    }
-
-    async function fetchGithubWorkbook(fileName) {
-      const url = encodeURI('./' + fileName) + '?t=' + Date.now();
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error(`No encontrado (${res.status})`);
-      }
-      const buffer = await res.arrayBuffer();
-      return XLSX.read(new Uint8Array(buffer), { type: 'array' });
-    }
-
     async function syncAllExcelsFromGitHub() {
+      const logBox = document.getElementById('githubSyncLog');
+      const showLog = (lines) => {
+        if (!logBox) return;
+        logBox.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+        logBox.classList.remove('hidden');
+      };
+
       if (typeof XLSX === 'undefined') {
         showToast('Error: librería de Excel no disponible');
         return;
       }
 
-      const logEl = document.getElementById('githubSyncLog');
-      const showLog = (lines) => {
-        if (!logEl) return;
-        logEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
-        logEl.classList.remove('hidden');
-      };
-
-      // Aviso claro si abrieron el archivo desde la carpeta de la PC en vez de GitHub Pages
       if (window.location.protocol === 'file:') {
         showLog([
-          '⚠️ Estás abriendo el archivo local desde tu compu.',
-          'Para sincronizar desde GitHub abrí tu link de <strong>GitHub Pages (https://...)</strong> o usá las Opciones 1 y 2.'
+          '⚠️ Abriste el archivo directo desde tu PC (<code>file://</code>).',
+          'Para sincronizar desde GitHub, abrí tu link de <strong>GitHub Pages</strong> o usá las Opciones 1 y 2.'
         ]);
-        showToast('Abrí el link de GitHub Pages para sincronizar desde GitHub');
+        showToast('Abrí el link de GitHub Pages para sincronizar');
         return;
       }
 
       saveGithubFileNames();
-      const uxbFile = (document.getElementById('githubUxbFileName')?.value.trim()) || 'VERDULERIA UXB KGXB.xlsx';
-      const ordersFile = (document.getElementById('githubOrdersFileName')?.value.trim()) || 'PEDIDO VERDULERIA.xlsx';
-      const applyExisting = document.getElementById('applyUxbToExistingCheck')?.checked !== false;
+      const ordersFile = (document.getElementById('githubOrdersFileName')?.value || 'PEDIDO VERDULERIA.xlsx').trim();
+      const uxbFile = (document.getElementById('githubUxbFileName')?.value || 'VERDULERIA UXB KGXB.xlsx').trim();
+      const applyExisting = document.getElementById('applyUxbToExistingCheck')?.checked ?? true;
 
       const logs = [];
       let anySuccess = false;
-      let totalChanges = 0;
+      showToast('Descargando Excels desde GitHub...');
+      showLog(['⏳ Leyendo archivos desde GitHub...']);
 
-      showLog(['⏳ Descargando Excels desde GitHub...']);
-
-      // 1. Primero sincronizar UxB / KGxB para que los productos nuevos tomen los pesos actualizados
-      try {
-        const uxbWb = await fetchGithubWorkbook(uxbFile);
-        const { added, updated, itemsSynced } = parseUxbWorkbook(uxbWb, applyExisting);
-        anySuccess = true;
-        totalChanges += added + updated + itemsSynced;
-        logs.push(`✅ <strong>UxB:</strong> +${added} nuevos, ${updated} modif.${itemsSynced > 0 ? `, ${itemsSynced} prod. ajustados` : ''}`);
-      } catch (err) {
-        console.warn('Error UxB GitHub:', err);
-        logs.push(`❌ <strong>${escapeHTML(uxbFile)}:</strong> ${escapeHTML(err.message)}`);
+      // 1. Leer primero Excel de pesos UxB / KGxB
+      if (uxbFile) {
+        try {
+          const uxbUrl = './' + encodeURI(uxbFile) + '?t=' + Date.now();
+          const resUxb = await fetch(uxbUrl, { cache: 'no-store' });
+          if (resUxb.ok) {
+            const buf = await resUxb.arrayBuffer();
+            const wbUxb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+            const u = processUxbWorkbook(wbUxb, applyExisting);
+            anySuccess = true;
+            logs.push(`✅ <strong>UxB:</strong> ${u.added} nuevos, ${u.updated} actualizados${u.updatedItems > 0 ? `, ${u.updatedItems} prod. ajustados` : ''}.`);
+          } else {
+            logs.push(`⚠️ No se encontró <code>${escapeHTML(uxbFile)}</code> (HTTP ${resUxb.status}).`);
+          }
+        } catch (err) {
+          console.error('Error leyendo UxB desde GitHub:', err);
+          logs.push(`❌ Error al leer <code>${escapeHTML(uxbFile)}</code>.`);
+        }
       }
 
-      // 2. Luego sincronizar Pedidos / Productores
-      try {
-        const ordersWb = await fetchGithubWorkbook(ordersFile);
-        const { added, addedProducers } = parseOrdersWorkbook(ordersWb);
-        anySuccess = true;
-        totalChanges += added + addedProducers;
-        logs.push(`✅ <strong>Pedidos:</strong> +${added} productos${addedProducers > 0 ? `, +${addedProducers} productores` : ''}`);
-      } catch (err) {
-        console.warn('Error Pedidos GitHub:', err);
-        logs.push(`❌ <strong>${escapeHTML(ordersFile)}:</strong> ${escapeHTML(err.message)}`);
+      // 2. Leer Excel de Pedidos / Productores
+      if (ordersFile) {
+        try {
+          const ordersUrl = './' + encodeURI(ordersFile) + '?t=' + Date.now();
+          const resOrders = await fetch(ordersUrl, { cache: 'no-store' });
+          if (resOrders.ok) {
+            const buf = await resOrders.arrayBuffer();
+            const wbOrders = XLSX.read(new Uint8Array(buf), { type: 'array' });
+            const o = processOrdersWorkbook(wbOrders);
+            anySuccess = true;
+            logs.push(`✅ <strong>Pedidos:</strong> ${o.added} productos nuevos${o.addedProducers > 0 ? ` y ${o.addedProducers} productores nuevos` : ''}.`);
+          } else {
+            logs.push(`⚠️ No se encontró <code>${escapeHTML(ordersFile)}</code> (HTTP ${resOrders.status}).`);
+          }
+        } catch (err) {
+          console.error('Error leyendo Pedidos desde GitHub:', err);
+          logs.push(`❌ Error al leer <code>${escapeHTML(ordersFile)}</code>.`);
+        }
       }
 
       if (anySuccess) {
-        saveState();
-        if (currentUser && cloudDocRef) {
-          await pushStateToCloud();
-          logs.push('☁️ Guardado permanentemente en la nube (compu y celular).');
-        }
-        renderUxbTable();
+        saveState(true);
         renderOrders();
-        renderPriceList();
+        renderUxbTable();
         renderProducersConfig();
-        showToast(totalChanges > 0 ? 'Excels de GitHub sincronizados en la nube' : 'Excels revisados: todo ya estaba al día');
+        logs.push('☁️ Cambios guardados en la nube y ordenados A–Z.');
+        showToast('Sincronización desde GitHub completada');
       } else {
-        logs.push('Revisá que los nombres en GitHub coincidan exactamente (mayúsculas y espacios).');
-        showToast('No se pudieron descargar los Excels de GitHub');
+        showToast('No se pudieron cargar los Excels desde GitHub');
       }
 
       showLog(logs);
@@ -2350,13 +2341,13 @@
             parsed.uxbReference = state.uxbReference;
           }
           state = parsed;
-          saveState();
-          if (currentUser && cloudDocRef) await pushStateToCloud();
+          sortCatalogItems();
+          saveState(true);
           initUIValues();
           renderOrders();
           renderUxbTable();
           renderProducersConfig();
-          showToast('Datos actualizados desde respaldo JSON en GitHub');
+          showToast('Datos actualizados desde GitHub');
         } else {
           showToast('El archivo respaldo_verduleria.json no es válido');
         }
@@ -2366,34 +2357,8 @@
       }
     }
 
-    function exportBackupJSON() {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'respaldo_verduleria.json';
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Respaldo descargado (respaldo_verduleria.json)');
-    }
-
-    function copyToClipboard(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.left = '-9999px';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-      } catch (err) {
-        console.error('Error al copiar:', err);
-      }
-      document.body.removeChild(ta);
-    }
-
     // ---------------------------------------------------------
-    // 12. EXPORTAR A EXCEL (.xlsx) Y RESPALDO JSON
+    // 13. EXPORTAR A EXCEL (.xlsx) Y RESPALDO JSON
     // ---------------------------------------------------------
     function exportToExcel() {
       if (typeof XLSX === 'undefined') {
@@ -2436,7 +2401,7 @@
       // Hoja 2: Lista de precios al público
       const preciosRows = state.items
         .filter(i => calcSalePrice(i) > 0)
-        .sort((a, b) => a.variety.localeCompare(b.variety))
+        .sort((a, b) => a.variety.localeCompare(b.variety, 'es', { sensitivity: 'base' }))
         .map(i => ({
           'Variedad': i.variety,
           'Unidad': i.unit,
@@ -2458,6 +2423,17 @@
       showToast('Archivo Excel descargado');
     }
 
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'respaldo_verduleria.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Respaldo descargado (respaldo_verduleria.json)');
+    }
+
     function importBackupJSON(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -2467,7 +2443,8 @@
           const parsed = JSON.parse(e.target.result);
           if (parsed && Array.isArray(parsed.items) && Array.isArray(parsed.producers)) {
             state = parsed;
-            saveState();
+            sortCatalogItems();
+            saveState(true);
             initUIValues();
             renderOrders();
             renderProducersConfig();
@@ -2484,7 +2461,7 @@
     }
 
     // ---------------------------------------------------------
-    // 13. LIMPIEZA DE DÍA Y RESET DE FÁBRICA
+    // 14. LIMPIEZA DE DÍA Y RESET DE FÁBRICA
     // ---------------------------------------------------------
     function openConfirmClearModal() {
       openConfirmModal(
@@ -2492,7 +2469,7 @@
         'Esto pondrá en 0 todas las cantidades de cajones, pero mantendrá guardados los últimos precios y contenidos UxB/KGxB. ¿Continuar?',
         () => {
           state.items.forEach(i => i.qty = 0);
-          saveState();
+          saveState(true);
           renderOrders();
           showToast('Cantidades reiniciadas para un nuevo día');
         }
@@ -2505,8 +2482,9 @@
         'Se borrarán todos los precios cargados y productos agregados manualmente, volviendo a los datos originales de tus Excel. ¿Continuar?',
         () => {
           state = getInitialState();
+          sortCatalogItems();
           selectedProducer = 'TODOS';
-          saveState();
+          saveState(true);
           initUIValues();
           renderOrders();
           renderProducersConfig();
@@ -2516,7 +2494,7 @@
     }
 
     // ---------------------------------------------------------
-    // 14. UTILIDADES DE MODALES, TOAST Y SEGURIDAD HTML
+    // 15. UTILIDADES DE MODALES, TOAST Y SEGURIDAD HTML
     // ---------------------------------------------------------
     function openModal(id) {
       const el = document.getElementById(id);
@@ -2567,7 +2545,7 @@
     }
 
     // ---------------------------------------------------------
-    // 15. INICIALIZACIÓN
+    // 16. INICIALIZACIÓN
     // ---------------------------------------------------------
     function initUIValues() {
       document.getElementById('globalMarginInput').value = state.globalMargin;
@@ -2580,8 +2558,9 @@
     }
 
     window.onload = function() {
-      initUIValues();
+      sortCatalogItems();
       loadGithubFileNames();
+      initUIValues();
       renderOrders();
       renderUxbTable();
       initCloudSync();
